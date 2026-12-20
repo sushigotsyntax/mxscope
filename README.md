@@ -1,6 +1,6 @@
-# mx-message-validator
+# MXscope — ISO 20022 message validator
 
-A business-rule validator for ISO 20022 (MX) payment messages —
+MXscope is a business-rule validator for ISO 20022 (MX) payment messages —
 `pain.001` customer credit transfer initiation and `pacs.008`
 FI-to-FI customer credit transfer — written in dependency-free Python.
 
