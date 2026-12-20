@@ -18,11 +18,11 @@ jobs:
       - name: Run test suite
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Smoke — valid samples exit 0
-        run: PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml
+        run: PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml
       - name: Smoke — invalid samples exit 1
         run: |
           set +e
-          PYTHONPATH=src python -m mx_message_validator samples/invalid-iban-checksum.xml samples/invalid-ctrl-sum.xml samples/invalid-missing-creditor-name.xml samples/invalid-duplicate-end-to-end.xml
+          PYTHONPATH=src python -m mx_message_validator samples/invalid-iban-checksum.xml samples/invalid-ctrl-sum.xml samples/invalid-missing-creditor-name.xml samples/invalid-duplicate-end-to-end.xml samples/invalid-rjct-no-reason.xml samples/invalid-balance-equation.xml samples/invalid-cov-missing-creditor.xml samples/invalid-sepa-non-eur.xml
           code=$?
           set -e
           test "$code" -eq 1
