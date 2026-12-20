@@ -24,8 +24,8 @@ address) should have flipped.
   repeat it in JSON, and scheme/address findings show it in text.
 - Every result carries **provenance**: `validated_against` labels,
   full `rulebooks` entries and `mxscope_version` (JSON), and a
-  "Validated against:" line (text). Generic profile explicitly cites
-  no scheme rulebook.
+  "Validated against:" line (text). The generic profile explicitly
+  cites no scheme rulebook.
 - Severity encodes regulatory status where it is genuinely in flux:
   fully unstructured address is a warning (MXV050) *because* removal
   was deferred; promoting it is a one-line change when a date lands.

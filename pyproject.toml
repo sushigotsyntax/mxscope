@@ -12,6 +12,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.scripts]
+mxscope = "mx_message_validator.cli:main"
 mx-message-validator = "mx_message_validator.cli:main"
 
 [tool.setuptools.packages.find]

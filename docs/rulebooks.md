@@ -78,7 +78,7 @@ Three forms exist today for debtor/creditor/agent `PstlAdr`:
 | Form | Shape | Since |
 |---|---|---|
 | Fully structured | `TwnNm` + `Ctry` mandatory, structured elements (`StrtNm`, `PstCd`, …), **no** `AdrLine` | ISO 20022 base |
-| Hybrid | `TwnNm` + `Ctry` + up to 2 `AdrLine` × 70 chars | Nov 2025 |
+| Hybrid | `TwnNm` + `Ctry` + up to 2 `AdrLine` × 70 characters | Nov 2025 |
 | Fully unstructured | `AdrLine` only | legacy; removal planned, then deferred |
 
 Timeline:

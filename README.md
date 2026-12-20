@@ -59,8 +59,8 @@ what to whom, and how the messages chain into one payment lifecycle:
 `auto`). Auto-detection: `LclInstrm`/`SvcLvl` = `INST` → sepa-instant;
 `SvcLvl` = `SEPA` → sepa; `pacs.008` with UETR and non-EUR or
 DEBT/SHAR/CRED charges → cross-border; otherwise generic. The applied
-profile is always printed. Profile rules (`MXV039`–`MXV046`, `MXV050`, `MXV052`–`MXV053`) encode
-the scheme rulebooks: SEPA is EUR/`SLEV`/IBAN-only, SEPA Instant must
+profile is always printed. Profile rules (`MXV039`–`MXV046`,
+`MXV050`, `MXV052`–`MXV053`) encode the scheme rulebooks: SEPA is EUR/`SLEV`/IBAN-only, SEPA Instant must
 declare `INST`, cross-border requires UETR + agent BICs and forbids
 `SLEV`. See [ADR 0004](docs/adr/0004-scheme-profiles-as-rulebook-overlays.md).
 
@@ -89,9 +89,9 @@ Requires Python 3.11+. No runtime dependencies.
 # run without installing
 PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml
 
-# or install the console script
+# or install the console script (`mx-message-validator` remains as an alias)
 pip install .
-mx-message-validator samples/valid-pain001.xml
+mxscope samples/valid-pain001.xml
 ```
 
 ### Demo

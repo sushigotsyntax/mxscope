@@ -19,7 +19,7 @@
 | FR-13 | Scheme profiles generic/sepa/sepa-instant/cross-border as rulebook overlays (MXV039–MXV046), auto-detected from message signals, explicit `--profile` overrides; applied profile + source always reported in text and JSON ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)). |
 | FR-14 | Domain documentation: message families, payment lifecycle, scheme matrix and channel/usage-guideline framing ([message-map.md](message-map.md)). |
 | FR-15 | Rulebook provenance: registry of rulebook versions in force (ISO base, SWIFT CBPR+ swift.cbprplus.03, EPC 2025 SCT/SCT Inst v1.2, EPC address guidance EPC153-22 v2.2, MXscope rules); every rule carries its source; every verdict states validated-against labels + registry entries + MXscope version in text and JSON ([rulebooks.md](rulebooks.md), [ADR 0005](adr/0005-rulebook-provenance.md)). |
-| FR-16 | Postal addresses classified structured/hybrid/unstructured; structured/hybrid require TwnNm+Ctry, Ctry is ISO 3166-1 alpha-2, hybrid ≤2 AdrLine × 70 chars, unstructured warns under scheme profiles while Nov 2026 removal is deferred, town duplication warns (MXV047–MXV051). |
+| FR-16 | Postal addresses classified structured/hybrid/unstructured; structured/hybrid require TwnNm + Ctry, Ctry is ISO 3166-1 alpha-2, hybrid ≤2 AdrLine × 70 characters, unstructured warns under scheme profiles while Nov 2026 removal is deferred, town duplication warns (MXV047–MXV051). |
 | FR-17 | CBPR+ tightening under cross-border: one transaction per pacs.008/pacs.009/pacs.002, UETR lower-case UUIDv4 (MXV052–MXV053). |
 
 ## Non-functional
@@ -40,7 +40,7 @@
 
 Official XSD validation, full scheme rulebooks (character sets, amount
 limits, recall flows), channel-specific usage guidelines (documented
-in message-map.md, not encoded without a citable rulebook), message
+in [message-map.md](message-map.md), not encoded without a citable rulebook), message
 types beyond the seven supported, additional versions, full
 ISO 4217/IBAN registries, and any network service or UI. See the
 README roadmap.

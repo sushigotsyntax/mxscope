@@ -95,7 +95,7 @@ def _render_text(results: list[ValidationResult]) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="mx-message-validator",
+        prog="mxscope",
         description=(
             "MXscope: validate ISO 20022 (MX) messages — pain.001, "
             "pain.002, pacs.002, pacs.008, pacs.009 (incl. COV), "

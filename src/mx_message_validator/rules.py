@@ -123,7 +123,7 @@ RULES: tuple[Rule, ...] = (
     _r("MXV004", E, "Group header MsgId present, max 35 characters",
        "GrpHdr/MsgId is present, non-empty and at most 35 characters "
        "(Max35Text). It is the sender's unique message reference.",
-       "Set GrpHdr/MsgId to a unique reference of 1-35 characters."),
+       "Set GrpHdr/MsgId to a unique reference of 1–35 characters."),
     _r("MXV005", E, "CreDtTm present and parseable",
        "GrpHdr/CreDtTm is present and a valid ISO 8601 date-time.",
        "Set GrpHdr/CreDtTm to e.g. 2026-12-21T09:30:00+01:00."),
@@ -241,7 +241,7 @@ RULES: tuple[Rule, ...] = (
        "customer debtor and creditor; the cover exists to fund that "
        "customer payment, and screening needs both names. A pacs.009 "
        "without an underlying transfer is a core FI transfer, reported "
-       "as variant 'core', and this rule does not apply.",
+       "as variant \"core\", and this rule does not apply.",
        "Populate UndrlygCstmrCdtTrf/Dbtr/Nm and Cdtr/Nm.",
        applies_to="pacs.009"),
     # -- Statements and notifications (camt.053 / camt.054) -------------
@@ -280,7 +280,7 @@ RULES: tuple[Rule, ...] = (
     _r("MXV037", E, "Statement balances reconcile (accounting equation)",
        "When a camt.053 statement carries OPBD and CLBD balances and "
        "entries in one currency: signed CLBD = signed OPBD + credits "
-       "- debits, exactly, with Decimal arithmetic. Signs come from "
+       "− debits, exactly, with Decimal arithmetic. Signs come from "
        "CdtDbtInd on balances and entries alike (a DBIT opening "
        "balance is an overdraft).",
        "Recompute the closing balance from opening balance and entries; "
@@ -358,7 +358,7 @@ RULES: tuple[Rule, ...] = (
     _r("MXV049", E, "Hybrid address line limits",
        "A hybrid address (TwnNm + Ctry + AdrLine, available since "
        "Nov 2025) carries at most 2 AdrLine elements of at most 70 "
-       "characters each. More lines, or longer lines, is neither hybrid "
+       "characters each. More lines, or longer lines, are neither hybrid "
        "nor structured and will be rejected or truncated downstream.",
        "Keep at most 2 AdrLine entries of 70 characters; move town and "
        "country into TwnNm/Ctry.",

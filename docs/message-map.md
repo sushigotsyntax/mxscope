@@ -68,7 +68,7 @@ to statement, and the `UETR` tracks the cross-border leg end to end
 | BankToCustomerStatement | `camt.053.001.08` | Periodic account statement with balances and entries | Account-servicing bank → account holder |
 | BankToCustomerDebitCreditNotification | `camt.054.001.08` | Intraday advice that money moved | Account-servicing bank → account holder |
 
-`pacs.009` variant is detected and reported: `UndrlygCstmrCdtTrf`
+The `pacs.009` variant is detected and reported: `UndrlygCstmrCdtTrf`
 present means **COV** (cover — underlying debtor/creditor names are
 then mandatory, MXV030); absent means **core** (a bank's own money
 moving, e.g. liquidity or nostro funding — legitimate, so it is
@@ -89,7 +89,7 @@ correspondent chain to Singapore:
 | Account identification | IBAN | IBAN | IBAN or other, agents by BIC | Any |
 | Declared how | `SvcLvl/Cd = SEPA` | `LclInstrm/Cd = INST` | UETR + agent BICs | — |
 | Timing | Batch cycles, D+1 | Seconds, 24/7/365 | Correspondent chain, gpi tracking | — |
-| MXscope rules | MXV039–MXV042, MXV050 | MXV039–MXV041, MXV043, MXV050 | MXV044–MXV046, MXV050, MXV052–MXV053 | base catalogue |
+| MXscope rules | MXV039–MXV042, MXV050 | MXV039–MXV041, MXV043, MXV050 | MXV044–MXV046, MXV050, MXV052–MXV053 | Base catalogue |
 
 MXscope models this as **profile overlays** on one catalogue
 ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)):
@@ -110,8 +110,8 @@ instead of declaring it in the message.
 
 ### Worked example: one pacs.008, three verdicts
 
-`samples/valid-pacs008.xml` (single transaction — CBPR+ is one per message; EUR, `ChrgBr` SHAR, UETR, IBAN accounts,
-agent BICs):
+`samples/valid-pacs008.xml` (single transaction — CBPR+ is one per
+message; EUR, `ChrgBr` SHAR, UETR, IBAN accounts, agent BICs):
 
 ```bash
 $ mxscope samples/valid-pacs008.xml            # auto → cross-border
@@ -137,8 +137,8 @@ samples/valid-pacs008.xml: INVALID (pacs.008.001.08)
 ```
 
 Nothing about the XML changed. The *rulebook* did, and the output now
-names its version — which is exactly
-how scheme validation works in production, and why "is this message
+names its version — which is exactly how scheme validation works in
+production, and why "is this message
 valid?" is always an incomplete question without "for which scheme?".
 
 ## Channels and usage guidelines (honest framing)

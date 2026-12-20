@@ -22,7 +22,7 @@ flowchart TD
     C -- malformed --> F2[MXV001 finding]
     C --> D{Namespace<br/>recognised?}
     D -- no --> F3[MXV003 finding]
-    D -- yes --> E[Extract message model<br/>pain.001 or pacs.008]
+    D -- yes --> E[Extract message model<br/>pain/pacs/camt families]
     E --> G[Rule checks MXV004-MXV053<br/>filtered by family + scheme profile]
     G --> H[Findings sorted:<br/>errors first, then rule ID]
     H --> I[Text or JSON output<br/>+ exit code]
@@ -37,12 +37,19 @@ flowchart TD
   balances and entries; pacs.009 carries a COV/core variant.
   Extraction absorbs those differences once, so each rule is written
   against one model instead of seven XML shapes.
-- **Scheme profiles as overlays** ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)).
-  Base rules always run; profile overlays (MXV039–MXV046, MXV050, MXV052–MXV053) run only under their profile. Postal addresses are extracted wherever `PstlAdr` appears and classified structured/hybrid/unstructured once.
+- **Scheme profiles as overlays**
+  ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)).
+  Base rules always run; profile overlays (MXV039–MXV046, MXV050,
+  MXV052–MXV053) run only under their profile. Postal addresses are
+  extracted wherever `PstlAdr` appears and classified
+  structured/hybrid/unstructured once.
   Detection reads declared signals first (`SvcLvl`/`LclInstrm`), then
   infers (UETR + charges/currency); the applied profile is reported
   with every verdict.
-- **Provenance on every verdict.** Results carry validated-against labels, registry entries and the MXscope version; findings carry their source rulebook, so a verdict stays reproducible when publishers move.
+- **Provenance on every verdict.** Results carry validated-against
+  labels, registry entries and the MXscope version; findings carry
+  their source rulebook, so a verdict stays reproducible when
+  publishers move.
 - **Findings, not exceptions.** Malformed XML, hostile DOCTYPEs and
   unsupported namespaces are findings with rule IDs. The only
   exception the library raises for input is `ValueError` for the size

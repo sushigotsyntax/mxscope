@@ -1,8 +1,6 @@
 # ADR 0004: Scheme profiles as rulebook overlays
 
-## Status
-
-Accepted (v2).
+Status: accepted (v2)
 
 ## Context
 
@@ -11,8 +9,8 @@ different schemes: a `pacs.008` in SEPA traffic must be EUR, `SLEV`
 charges, IBAN-identified; the same definition in a correspondent
 chain carries a UETR, agent BICs and `DEBT`/`SHAR`/`CRED` charges, and
 `SLEV` there is an error. v1 validated one implicit rulebook
-("generic"), which silently passes messages a scheme would reject and
-cannot express "valid, but not for SEPA".
+("generic"), which silently passed messages a scheme would reject and
+could not express "valid, but not for SEPA".
 
 Alternatives considered:
 
