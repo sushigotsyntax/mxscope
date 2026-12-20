@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Synthetic sample data. Names are fictional; IBANs are published examples. -->
+<!-- Synthetic sample data. Names are fictional; IBANs are published examples.
+     Single transaction: CBPR+ (cross-border) is one transaction per message. -->
 <Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">
   <FIToFICstmrCdtTrf>
     <GrpHdr>
       <MsgId>PACS-2026-0001</MsgId>
       <CreDtTm>2026-12-20T10:15:00+01:00</CreDtTm>
-      <NbOfTxs>2</NbOfTxs>
-      <CtrlSum>5250.50</CtrlSum>
+      <NbOfTxs>1</NbOfTxs>
+      <CtrlSum>5000.00</CtrlSum>
       <SttlmInf><SttlmMtd>CLRG</SttlmMtd></SttlmInf>
     </GrpHdr>
     <CdtTrfTxInf>
@@ -23,21 +24,6 @@
       <Cdtr><Nm>Jonas Weber</Nm></Cdtr>
       <CdtrAcct><Id><IBAN>NL91ABNA0417164300</IBAN></Id></CdtrAcct>
       <RmtInf><Ustrd>Order 7001 payment</Ustrd></RmtInf>
-    </CdtTrfTxInf>
-    <CdtTrfTxInf>
-      <PmtId>
-        <EndToEndId>ORDER-7002</EndToEndId>
-        <UETR>8a1d4f20-6c3b-4a7e-8d9f-abcdef012345</UETR>
-      </PmtId>
-      <IntrBkSttlmAmt Ccy="EUR">250.50</IntrBkSttlmAmt>
-      <ChrgBr>SHAR</ChrgBr>
-      <Dbtr><Nm>Mira Kapoor</Nm></Dbtr>
-      <DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct>
-      <DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt>
-      <CdtrAgt><FinInstnId><BICFI>BNPAFRPP</BICFI></FinInstnId></CdtrAgt>
-      <Cdtr><Nm>Clara Dubois</Nm></Cdtr>
-      <CdtrAcct><Id><IBAN>FR1420041010050500013M02606</IBAN></Id></CdtrAcct>
-      <RmtInf><Ustrd>Order 7002 payment</Ustrd></RmtInf>
     </CdtTrfTxInf>
   </FIToFICstmrCdtTrf>
 </Document>

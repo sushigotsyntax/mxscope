@@ -181,7 +181,7 @@ class TestProfiles(unittest.TestCase):
         self.assertFalse(sepa.valid)
         self.assertEqual(
             [f.rule_id for f in sepa.findings if f.severity.value == "error"],
-            ["MXV040", "MXV040"],
+            ["MXV040"],
         )
         self.assertIn("MXV042", [f.rule_id for f in sepa.findings])
 
@@ -242,7 +242,7 @@ class TestCliProfile(unittest.TestCase):
         code, out, _ = self.run_cli(["--profile", "sepa", str(S / "valid-pacs008.xml")])
         self.assertEqual(code, 1)
         self.assertIn("Profile: sepa (explicit)", out)
-        self.assertIn("[MXV040]", out)
+        self.assertIn("[MXV040 · epc-sct-2025-v1.2]", out)
 
     def test_json_carries_profile_and_variant(self):
         code, out, _ = self.run_cli(

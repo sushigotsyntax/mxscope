@@ -51,7 +51,7 @@ class TestCli(unittest.TestCase):
         (finding,) = entry["findings"]
         self.assertEqual(
             set(finding),
-            {"rule_id", "severity", "location", "message", "remediation"},
+            {"rule_id", "severity", "location", "message", "remediation", "source"},
         )
         self.assertEqual(finding["rule_id"], "MXV021")
         self.assertEqual(finding["severity"], "error")

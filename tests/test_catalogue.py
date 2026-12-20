@@ -29,6 +29,7 @@ class TestCatalogueConsistency(unittest.TestCase):
                 self.assertIn(rule.rule_id, doc)
                 self.assertIn(rule.title, doc)
                 self.assertIn(rule.severity.value, doc)
+                self.assertIn(rule.source, doc)
 
     def test_every_rule_has_remediation(self):
         for rule in RULES:

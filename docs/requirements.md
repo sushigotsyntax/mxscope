@@ -7,7 +7,7 @@
 | FR-01 | Validate `pain.001.001.09`, `pain.002.001.10`, `pacs.002.001.10`, `pacs.008.001.08`, `pacs.009.001.08` (incl. COV variant detection), `camt.053.001.08` and `camt.054.001.08`, detected from the XML namespace. |
 | FR-02 | Report unsupported message types/versions as a finding (`MXV003`), never as a crash. |
 | FR-03 | Apply a catalogue of business rules, each with a stable ID, severity (error/warning), description and remediation text ([rules.md](rules.md)). |
-| FR-04 | Each finding carries rule ID, severity, XPath-ish location, message and remediation. |
+| FR-04 | Each finding carries rule ID, severity, source rulebook, XPath-ish location, message and remediation. |
 | FR-05 | A result reports overall validity (no error-severity findings) plus error/warning counts. |
 | FR-06 | CLI accepts one or more files; text output groups findings by severity; `--format json` emits the same data machine-readably. |
 | FR-07 | Exit codes: 0 valid, 1 validation errors, 2 usage/IO error. |
@@ -18,6 +18,9 @@
 | FR-12 | camt.053/054: account identification, statement ID, balance types, credit/debit indicators, entry amounts/dates, camt.053 accounting equation OPBD + credits − debits = CLBD (MXV031–MXV038). |
 | FR-13 | Scheme profiles generic/sepa/sepa-instant/cross-border as rulebook overlays (MXV039–MXV046), auto-detected from message signals, explicit `--profile` overrides; applied profile + source always reported in text and JSON ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)). |
 | FR-14 | Domain documentation: message families, payment lifecycle, scheme matrix and channel/usage-guideline framing ([message-map.md](message-map.md)). |
+| FR-15 | Rulebook provenance: registry of rulebook versions in force (ISO base, SWIFT CBPR+ swift.cbprplus.03, EPC 2025 SCT/SCT Inst v1.2, EPC address guidance EPC153-22 v2.2, MXscope rules); every rule carries its source; every verdict states validated-against labels + registry entries + MXscope version in text and JSON ([rulebooks.md](rulebooks.md), [ADR 0005](adr/0005-rulebook-provenance.md)). |
+| FR-16 | Postal addresses classified structured/hybrid/unstructured; structured/hybrid require TwnNm+Ctry, Ctry is ISO 3166-1 alpha-2, hybrid ≤2 AdrLine × 70 chars, unstructured warns under scheme profiles while Nov 2026 removal is deferred, town duplication warns (MXV047–MXV051). |
+| FR-17 | CBPR+ tightening under cross-border: one transaction per pacs.008/pacs.009/pacs.002, UETR lower-case UUIDv4 (MXV052–MXV053). |
 
 ## Non-functional
 

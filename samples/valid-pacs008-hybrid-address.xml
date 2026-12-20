@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample data. Names are fictional; IBANs are published examples.
+     Hybrid debtor address (TwnNm+Ctry+AdrLine), structured creditor address. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08">
+  <FIToFICstmrCdtTrf>
+    <GrpHdr>
+      <MsgId>PACS-2026-0002</MsgId>
+      <CreDtTm>2026-12-20T10:15:00+01:00</CreDtTm>
+      <NbOfTxs>1</NbOfTxs>
+      <CtrlSum>5000.00</CtrlSum>
+      <SttlmInf><SttlmMtd>CLRG</SttlmMtd></SttlmInf>
+    </GrpHdr>
+    <CdtTrfTxInf>
+      <PmtId>
+        <EndToEndId>ORDER-7001</EndToEndId>
+        <UETR>3f6b2c8e-1a4d-4e5f-9b0c-1234567890ab</UETR>
+      </PmtId>
+      <IntrBkSttlmAmt Ccy="EUR">5000.00</IntrBkSttlmAmt>
+      <ChrgBr>SHAR</ChrgBr>
+      <Dbtr>
+        <Nm>Mira Kapoor</Nm>
+        <PstlAdr>
+          <TwnNm>Berlin</TwnNm>
+          <Ctry>DE</Ctry>
+          <AdrLine>Torstrasse 101</AdrLine>
+        </PstlAdr>
+      </Dbtr>
+      <DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct>
+      <DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt>
+      <CdtrAgt><FinInstnId><BICFI>ABNANL2A</BICFI></FinInstnId></CdtrAgt>
+      <Cdtr>
+        <Nm>Jonas Weber</Nm>
+        <PstlAdr>
+          <StrtNm>Herengracht</StrtNm>
+          <BldgNb>420</BldgNb>
+          <PstCd>1017 BZ</PstCd>
+          <TwnNm>Amsterdam</TwnNm>
+          <Ctry>NL</Ctry>
+        </PstlAdr>
+      </Cdtr>
+      <CdtrAcct><Id><IBAN>NL91ABNA0417164300</IBAN></Id></CdtrAcct>
+      <RmtInf><Ustrd>Order 7001 payment</Ustrd></RmtInf>
+    </CdtTrfTxInf>
+  </FIToFICstmrCdtTrf>
+</Document>

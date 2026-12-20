@@ -20,6 +20,9 @@ class Finding:
     location: str  # XPath-ish path, e.g. /Document/.../CdtTrfTxInf[2]/Cdtr/Nm
     message: str
     remediation: str
+    # Rulebook the rule comes from (registry ID, see rulebooks.py):
+    # iso20022-base / swift-cbpr-plus / epc-* / mxscope-business-rules.
+    source: str = "mxscope-business-rules"
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -41,6 +44,11 @@ class ValidationResult:
     # Message variant where the definition has named flavours,
     # e.g. pacs.009 "COV" (cover) vs "core".  None otherwise.
     variant: str | None = None
+    # Rulebook provenance: labels + registry entries the verdict was
+    # validated against (see rulebooks.py / docs/rulebooks.md).
+    validated_against: list[str] = field(default_factory=list)
+    rulebooks: list[dict] = field(default_factory=list)
+    mxscope_version: str = ""
 
     @property
     def error_count(self) -> int:
@@ -62,6 +70,9 @@ class ValidationResult:
             "profile": self.profile,
             "profile_source": self.profile_source,
             "variant": self.variant,
+            "validated_against": self.validated_against,
+            "rulebooks": self.rulebooks,
+            "mxscope_version": self.mxscope_version,
             "valid": self.valid,
             "summary": {
                 "errors": self.error_count,

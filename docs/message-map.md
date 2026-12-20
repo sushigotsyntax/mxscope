@@ -89,7 +89,7 @@ correspondent chain to Singapore:
 | Account identification | IBAN | IBAN | IBAN or other, agents by BIC | Any |
 | Declared how | `SvcLvl/Cd = SEPA` | `LclInstrm/Cd = INST` | UETR + agent BICs | — |
 | Timing | Batch cycles, D+1 | Seconds, 24/7/365 | Correspondent chain, gpi tracking | — |
-| MXscope rules | MXV039–MXV042 | MXV039–MXV041, MXV043 | MXV044–MXV046 | base catalogue |
+| MXscope rules | MXV039–MXV042, MXV050 | MXV039–MXV041, MXV043, MXV050 | MXV044–MXV046, MXV050, MXV052–MXV053 | base catalogue |
 
 MXscope models this as **profile overlays** on one catalogue
 ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)):
@@ -110,31 +110,34 @@ instead of declaring it in the message.
 
 ### Worked example: one pacs.008, three verdicts
 
-`samples/valid-pacs008.xml` (EUR, `ChrgBr` SHAR, UETRs, IBAN accounts,
+`samples/valid-pacs008.xml` (single transaction — CBPR+ is one per message; EUR, `ChrgBr` SHAR, UETR, IBAN accounts,
 agent BICs):
 
 ```bash
 $ mxscope samples/valid-pacs008.xml            # auto → cross-border
 samples/valid-pacs008.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · ...
 
 $ mxscope --profile generic samples/valid-pacs008.xml
 samples/valid-pacs008.xml: VALID (pacs.008.001.08)
   Profile: generic (explicit)
+  Validated against: ISO 20022 pacs.008.001.08 · no scheme rulebook (generic profile) · ...
 
 $ mxscope --profile sepa samples/valid-pacs008.xml
 samples/valid-pacs008.xml: INVALID (pacs.008.001.08)
   Profile: sepa (explicit)
-  ERRORS (2):
-    [MXV040] .../CdtTrfTxInf[1]/ChrgBr
+  Validated against: ISO 20022 pacs.008.001.08 · EPC 2025 SCT Rulebook v1.2 · ...
+  ERRORS (1):
+    [MXV040 · epc-sct-2025-v1.2] .../CdtTrfTxInf/ChrgBr
       ChrgBr SHAR under the sepa profile; SEPA charges must be SLEV.
-    ...
   WARNINGS (1):
-    [MXV042] /Document
+    [MXV042 · epc-sct-2025-v1.2] /Document
       No SvcLvl/Cd = SEPA declared under the sepa profile.
 ```
 
-Nothing about the XML changed. The *rulebook* did — which is exactly
+Nothing about the XML changed. The *rulebook* did, and the output now
+names its version — which is exactly
 how scheme validation works in production, and why "is this message
 valid?" is always an incomplete question without "for which scheme?".
 

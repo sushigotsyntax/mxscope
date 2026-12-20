@@ -29,6 +29,7 @@ from .reference import (
     STATUS_CODES,
     SUPPORTED_MESSAGES,
 )
+from .rulebooks import MXSCOPE_VERSION, validated_against
 from .rules import RULES_BY_ID
 
 MAX_MESSAGE_BYTES = 5 * 1024 * 1024  # 5 MiB; real MX messages are far smaller
@@ -40,7 +41,10 @@ _BIC_RE = re.compile(r"^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$")
 
 def _finding(rule_id: str, location: str, message: str) -> Finding:
     rule = RULES_BY_ID[rule_id]
-    return Finding(rule_id, rule.severity, location, message, rule.remediation)
+    return Finding(
+        rule_id, rule.severity, location, message, rule.remediation,
+        source=rule.source,
+    )
 
 
 # --------------------------------------------------------------------------
@@ -114,6 +118,39 @@ class Statement:
 
 
 @dataclass
+class PostalAddress:
+    """One PstlAdr, classified structured / hybrid / unstructured.
+
+    Forms (EPC153-22 / CBPR+ address guidance): fully structured =
+    TwnNm + Ctry, no AdrLine; hybrid = TwnNm + Ctry + up to 2 AdrLine
+    (since Nov 2025); fully unstructured = AdrLine only.  An address
+    with structured elements but missing TwnNm/Ctry classifies as
+    structured/hybrid-incomplete and is judged by MXV047.
+    """
+
+    location: str
+    town: Field
+    country: Field
+    address_lines: list[Field] = field(default_factory=list)
+    has_structured_elements: bool = False
+
+    @property
+    def form(self) -> str:
+        structured_core = (
+            self.town.value is not None
+            or self.country.value is not None
+            or self.has_structured_elements
+        )
+        if structured_core and self.address_lines:
+            return "hybrid"
+        if structured_core:
+            return "structured"
+        if self.address_lines:
+            return "unstructured"
+        return "empty"
+
+
+@dataclass
 class Message:
     message_type: str
     family: str  # "pain.001" or "pacs.008"
@@ -140,6 +177,7 @@ class Message:
     # camt statements/notifications
     statements: list[Statement] = field(default_factory=list)
     variant: str | None = None  # pacs.009: "COV" | "core"
+    addresses: list[PostalAddress] = field(default_factory=list)
 
 
 class _Locator:
@@ -215,6 +253,31 @@ class _Extractor:
         if other.value is not None:
             return "Othr", other
         return None, Field(None, fallback)
+
+    def addresses(self) -> list[PostalAddress]:
+        """Every PstlAdr in the document (debtor/creditor/agent/...)."""
+        structured_tags = {
+            "StrtNm", "BldgNb", "BldgNm", "Flr", "PstBx", "Room",
+            "PstCd", "TwnLctnNm", "DstrctNm", "CtrySubDvsn", "Dept",
+            "SubDept",
+        }
+        found: list[PostalAddress] = []
+        for element in self.root.iter():
+            if _Locator._local(element.tag) != "PstlAdr":
+                continue
+            base = self.locator.path(element, "/Document//PstlAdr")
+            found.append(PostalAddress(
+                location=base,
+                town=self.field(element, "m:TwnNm", f"{base}/TwnNm"),
+                country=self.field(element, "m:Ctry", f"{base}/Ctry"),
+                address_lines=self.fields(
+                    element, "m:AdrLine", f"{base}/AdrLine"),
+                has_structured_elements=any(
+                    _Locator._local(child.tag) in structured_tags
+                    for child in element
+                ),
+            ))
+        return found
 
     def amount_field(
         self, parent: ET.Element, path: str, fallback: str
@@ -1300,6 +1363,130 @@ def _check_cross_border_charges(msg, now, profile):
 
 
 
+# --- Postal addresses -----------------------------------------------------
+
+_COUNTRY_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def _check_address_town_country(msg, now, profile):
+    for address in msg.addresses:
+        if address.form == "unstructured":
+            continue  # MXV050 judges that form, per profile
+        missing = []
+        if address.town.value is None:
+            missing.append("TwnNm")
+        if address.country.value is None:
+            missing.append("Ctry")
+        if missing:
+            yield _finding(
+                "MXV047", address.location,
+                f"{address.form} postal address is missing "
+                f"{' and '.join(missing)}; structured/hybrid addresses "
+                "require both TwnNm and Ctry.",
+            )
+
+
+def _check_address_country(msg, now, profile):
+    for address in msg.addresses:
+        value = address.country.value
+        if value is not None and not _COUNTRY_RE.match(value):
+            yield _finding(
+                "MXV048", address.country.location,
+                f"Ctry {value!r} is not an ISO 3166-1 alpha-2 code.",
+            )
+
+
+def _check_hybrid_limits(msg, now, profile):
+    for address in msg.addresses:
+        if address.form != "hybrid":
+            continue
+        if len(address.address_lines) > 2:
+            yield _finding(
+                "MXV049", address.location,
+                f"Hybrid address carries {len(address.address_lines)} "
+                "AdrLine elements; maximum is 2.",
+            )
+        for line in address.address_lines:
+            if line.value is not None and len(line.value) > 70:
+                yield _finding(
+                    "MXV049", line.location,
+                    f"Hybrid AdrLine is {len(line.value)} characters; "
+                    "maximum is 70.",
+                )
+
+
+def _check_unstructured_address(msg, now, profile):
+    for address in msg.addresses:
+        if address.form == "unstructured":
+            yield _finding(
+                "MXV050", address.location,
+                f"Fully unstructured postal address under the {profile} "
+                "profile. Still accepted — the Nov 2026 removal was "
+                "deferred with no new date — but migrate to hybrid or "
+                "structured.",
+            )
+
+
+def _check_town_duplication(msg, now, profile):
+    for address in msg.addresses:
+        town = address.town.value
+        if not town:
+            continue
+        pattern = re.compile(
+            r"(?<![A-Za-z])" + re.escape(town) + r"(?![A-Za-z])",
+            re.IGNORECASE,
+        )
+        for line in address.address_lines:
+            if line.value and pattern.search(line.value):
+                yield _finding(
+                    "MXV051", line.location,
+                    f"Town name {town!r} appears in both TwnNm and "
+                    "AdrLine; remove it from the address line.",
+                )
+
+
+# --- CBPR+ tightening -------------------------------------------------------
+
+def _check_cbpr_one_transaction(msg, now, profile):
+    if msg.family == "pacs.002":
+        count = sum(
+            1 for entry in msg.statuses
+            if entry.orgnl_end_to_end_id is not None
+        )
+    else:
+        count = len(msg.transactions)
+    if count > 1:
+        yield _finding(
+            "MXV052", "/Document",
+            f"Message carries {count} transactions under the "
+            "cross-border (CBPR+) profile; CBPR+ is one transaction "
+            "per message.",
+        )
+
+
+_UETR_V4_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+)
+
+
+def _check_cbpr_uetr_format(msg, now, profile):
+    for tx in msg.transactions:
+        if tx.uetr is None or tx.uetr.value is None:
+            continue
+        try:
+            uuid.UUID(tx.uetr.value)
+        except (ValueError, AttributeError):
+            continue  # MXV022 already reports a non-UUID UETR
+        if not _UETR_V4_RE.match(tx.uetr.value):
+            yield _finding(
+                "MXV053", tx.uetr.location,
+                f"UETR {tx.uetr.value!r} is not a lower-case UUIDv4 "
+                "(CBPR+ requires lower-case UUIDv4, unchanged across "
+                "hops).",
+            )
+
+
+
 RULE_CHECKS: dict[str, Check] = {
     "MXV004": _check_msg_id,
     "MXV005": _check_creation_parseable,
@@ -1344,6 +1531,13 @@ RULE_CHECKS: dict[str, Check] = {
     "MXV044": _check_cross_border_uetr,
     "MXV045": _check_cross_border_agents,
     "MXV046": _check_cross_border_charges,
+    "MXV047": _check_address_town_country,
+    "MXV048": _check_address_country,
+    "MXV049": _check_hybrid_limits,
+    "MXV050": _check_unstructured_address,
+    "MXV051": _check_town_duplication,
+    "MXV052": _check_cbpr_one_transaction,
+    "MXV053": _check_cbpr_uetr_format,
 }
 
 
@@ -1450,55 +1644,63 @@ def validate_bytes(
         now = now.replace(tzinfo=timezone.utc)
     profile_source = "auto" if profile == "auto" else "explicit"
 
+    def _result(source_, message_type_, findings_, applied, variant=None):
+        labels, entries = validated_against(applied, message_type_)
+        return ValidationResult(
+            source_, message_type_, findings_,
+            profile=applied, profile_source=profile_source,
+            variant=variant, validated_against=labels, rulebooks=entries,
+            mxscope_version=MXSCOPE_VERSION,
+        )
+
+    fallback_profile = "generic" if profile == "auto" else profile
+
     # Security guard before any XML parsing (MXV002).
     if _DOCTYPE_RE.search(data):
-        return ValidationResult(
+        return _result(
             source, None,
             [_finding("MXV002", "/", "DOCTYPE/ENTITY declarations are not allowed.")],
-            profile="generic" if profile == "auto" else profile,
-            profile_source=profile_source,
+            fallback_profile,
         )
 
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
-        return ValidationResult(
+        return _result(
             source, None,
             [_finding("MXV001", "/", f"XML is not well-formed: {exc}")],
-            profile="generic" if profile == "auto" else profile,
-            profile_source=profile_source,
+            fallback_profile,
         )
 
     namespace = root.tag[1:].partition("}")[0] if root.tag.startswith("{") else ""
     supported = SUPPORTED_MESSAGES.get(namespace)
     if supported is None or _Locator._local(root.tag) != "Document":
         found = namespace or "(no namespace)"
-        return ValidationResult(
+        return _result(
             source, None,
             [_finding(
                 "MXV003", "/Document",
                 f"Unsupported message namespace {found!r}. Supported: "
                 + ", ".join(sorted(SUPPORTED_MESSAGES)),
             )],
-            profile="generic" if profile == "auto" else profile,
-            profile_source=profile_source,
+            fallback_profile,
         )
 
     message_type, body_name = supported
     extractor = _Extractor(root, namespace)
     body = extractor.find(root, f"m:{body_name}")
     if body is None:
-        return ValidationResult(
+        return _result(
             source, message_type,
             [_finding(
                 "MXV003", "/Document",
                 f"Expected /Document/{body_name} for {message_type}.",
             )],
-            profile="generic" if profile == "auto" else profile,
-            profile_source=profile_source,
+            fallback_profile,
         )
 
     message = _EXTRACTORS[message_type](extractor, body)
+    message.addresses = extractor.addresses()
     applied_profile = detect_profile(message) if profile == "auto" else profile
 
     findings: list[Finding] = []
@@ -1509,9 +1711,8 @@ def validate_bytes(
         findings.extend(RULE_CHECKS[rule_id](message, now, applied_profile))
     # Stable, readable order: errors first, then warnings, each by rule ID.
     findings.sort(key=lambda f: (f.severity.value != "error", f.rule_id, f.location))
-    return ValidationResult(
-        source, message_type, findings,
-        profile=applied_profile, profile_source=profile_source,
+    return _result(
+        source, message_type, findings, applied_profile,
         variant=message.variant,
     )
 

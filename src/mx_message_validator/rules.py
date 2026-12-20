@@ -5,6 +5,12 @@ a stable ID that never changes meaning (see docs/adr/0002).  Check
 functions live in ``validator.py`` and are keyed by these IDs; a test
 asserts the catalogue, the checks and ``docs/rules.md`` stay in sync.
 
+Every rule also names its *source* rulebook (registry in
+``rulebooks.py``, provenance in ``docs/rulebooks.md``): the base ISO
+20022 definition, a scheme rulebook (SWIFT CBPR+, EPC), or MXscope's
+own cross-field business rules — stated as such rather than borrowing
+a publisher's authority.
+
 Severity policy: *error* = the message would be rejected or misrouted
 by a receiving system, or breaks a stated business rule.  *warning* =
 suspicious but possibly legitimate (clock skew, a date already past, a
@@ -27,10 +33,73 @@ class Rule:
     description: str
     remediation: str
     applies_to: str  # "all", comma-list of families, or "profile:<name> (...)"
+    source: str = "mxscope-business-rules"  # rulebook registry ID
+
+
+# Provenance per rule.  A test asserts every catalogue ID appears here
+# and that each source is a registered rulebook.
+_SOURCES: dict[str, str] = {
+    "MXV001": "mxscope-business-rules",   # tool safety guard
+    "MXV002": "mxscope-business-rules",   # tool safety guard
+    "MXV003": "iso20022-base",
+    "MXV004": "iso20022-base",
+    "MXV005": "iso20022-base",
+    "MXV006": "mxscope-business-rules",
+    "MXV007": "mxscope-business-rules",   # cross-field reconciliation
+    "MXV008": "mxscope-business-rules",
+    "MXV009": "iso20022-base",
+    "MXV010": "iso20022-base",
+    "MXV011": "iso20022-base",
+    "MXV012": "mxscope-business-rules",   # documented-subset warning
+    "MXV013": "iso20022-base",
+    "MXV014": "iso20022-base",
+    "MXV015": "iso20022-base",            # ISO 13616
+    "MXV016": "iso20022-base",
+    "MXV017": "iso20022-base",            # ISO 9362
+    "MXV018": "iso20022-base",
+    "MXV019": "iso20022-base",
+    "MXV020": "mxscope-business-rules",
+    "MXV021": "mxscope-business-rules",
+    "MXV022": "iso20022-base",
+    "MXV023": "iso20022-base",
+    "MXV024": "iso20022-base",
+    "MXV025": "iso20022-base",
+    "MXV026": "mxscope-business-rules",
+    "MXV027": "mxscope-business-rules",
+    "MXV028": "mxscope-business-rules",
+    "MXV029": "mxscope-business-rules",
+    "MXV030": "mxscope-business-rules",
+    "MXV031": "mxscope-business-rules",
+    "MXV032": "iso20022-base",
+    "MXV033": "iso20022-base",
+    "MXV034": "iso20022-base",
+    "MXV035": "iso20022-base",
+    "MXV036": "iso20022-base",
+    "MXV037": "mxscope-business-rules",   # accounting equation
+    "MXV038": "mxscope-business-rules",
+    "MXV039": "epc-sct-2025-v1.2",
+    "MXV040": "epc-sct-2025-v1.2",
+    "MXV041": "epc-sct-2025-v1.2",
+    "MXV042": "epc-sct-2025-v1.2",
+    "MXV043": "epc-sct-inst-2025-v1.2",
+    "MXV044": "swift-cbpr-plus",
+    "MXV045": "swift-cbpr-plus",
+    "MXV046": "swift-cbpr-plus",
+    "MXV047": "epc-address-guidance",
+    "MXV048": "iso20022-base",            # ISO 3166-1 alpha-2
+    "MXV049": "epc-address-guidance",
+    "MXV050": "epc-address-guidance",
+    "MXV051": "epc-address-guidance",
+    "MXV052": "swift-cbpr-plus",
+    "MXV053": "swift-cbpr-plus",
+}
 
 
 def _r(rule_id, severity, title, description, remediation, applies_to="all"):
-    return Rule(rule_id, severity, title, description, remediation, applies_to)
+    return Rule(
+        rule_id, severity, title, description, remediation, applies_to,
+        source=_SOURCES[rule_id],
+    )
 
 
 E, W = Severity.ERROR, Severity.WARNING
@@ -271,6 +340,65 @@ RULES: tuple[Rule, ...] = (
        "in correspondent banking, where DEBT/CRED/SHAR apply.",
        "Use DEBT, CRED or SHAR for cross-border charges.",
        applies_to="profile:cross-border (pain.001,pacs.008,pacs.009)"),
+    # -- Postal addresses (EPC153-22 / CBPR+ address guidance) ----------
+    _r("MXV047", E, "Structured/hybrid address carries town and country",
+       "A postal address that uses structured elements (fully structured: "
+       "TwnNm + Ctry, no AdrLine; hybrid: TwnNm + Ctry plus AdrLine) "
+       "carries both TwnNm and Ctry. Those two elements are the mandatory "
+       "core that makes an address structured or hybrid rather than "
+       "unstructured free text.",
+       "Add PstlAdr/TwnNm and PstlAdr/Ctry, or send a fully unstructured "
+       "address (AdrLine only) where the scheme still accepts it.",
+       applies_to="pain.001,pacs.008,pacs.009"),
+    _r("MXV048", E, "Address country is an ISO 3166-1 alpha-2 code",
+       "PstlAdr/Ctry, when present, is a two-letter upper-case ISO "
+       "3166-1 alpha-2 country code (e.g. DE, NL, FR).",
+       "Use the alpha-2 country code, e.g. DE not DEU or Germany.",
+       applies_to="pain.001,pacs.008,pacs.009"),
+    _r("MXV049", E, "Hybrid address line limits",
+       "A hybrid address (TwnNm + Ctry + AdrLine, available since "
+       "Nov 2025) carries at most 2 AdrLine elements of at most 70 "
+       "characters each. More lines, or longer lines, is neither hybrid "
+       "nor structured and will be rejected or truncated downstream.",
+       "Keep at most 2 AdrLine entries of 70 characters; move town and "
+       "country into TwnNm/Ctry.",
+       applies_to="pain.001,pacs.008,pacs.009"),
+    _r("MXV050", W, "Fully unstructured address under a scheme profile",
+       "Under the sepa / sepa-instant / cross-border profiles, a fully "
+       "unstructured postal address (AdrLine only, no TwnNm/Ctry) earns "
+       "a warning. Removal of unstructured addresses was planned for "
+       "14 Nov 2026 (SWIFT CBPR+) / 15 Nov 2026 (EPC) but has been "
+       "deferred with no new end date as of Dec 2026, so it is still "
+       "accepted — hence warning, not error. It will not stay that way.",
+       "Migrate to a hybrid address (TwnNm + Ctry + up to 2 AdrLine) "
+       "or a fully structured address before a new removal date lands.",
+       applies_to="profile:sepa,sepa-instant,cross-border "
+                  "(pain.001,pacs.008,pacs.009)"),
+    _r("MXV051", W, "Town name duplicated in address lines",
+       "The TwnNm value does not also appear verbatim inside an AdrLine "
+       "of the same address. Duplication is the classic hybrid-migration "
+       "leftover: the town was copied into the structured element but "
+       "never removed from the free text, and screening/address "
+       "matching then sees it twice.",
+       "Remove the town name from AdrLine; it belongs in TwnNm only.",
+       applies_to="pain.001,pacs.008,pacs.009"),
+    # -- CBPR+ tightening (cross-border profile) ------------------------
+    _r("MXV052", E, "CBPR+ profile: one transaction per message",
+       "Under the cross-border (SWIFT CBPR+) profile, pacs.008, "
+       "pacs.009 and pacs.002 carry exactly one transaction. CBPR+ is a "
+       "single-transaction usage guideline: batching belongs to "
+       "domestic/SEPA clearing, not correspondent chains.",
+       "Split the message so each pacs.008/pacs.009/pacs.002 carries "
+       "one transaction.",
+       applies_to="profile:cross-border (pacs.008,pacs.009,pacs.002)"),
+    _r("MXV053", E, "CBPR+ profile: UETR is lower-case UUIDv4",
+       "Under the cross-border (SWIFT CBPR+) profile, a UETR is a "
+       "lower-case UUID version 4 (version nibble 4, variant 8/9/a/b), "
+       "unchanged across hops. Upper-case or non-v4 UUIDs break gpi "
+       "tracking matching even though they parse as UUIDs (MXV022).",
+       "Regenerate the UETR as a lower-case UUIDv4 and keep it "
+       "identical on every leg.",
+       applies_to="profile:cross-border (pacs.008,pacs.009)"),
 )
 
 RULES_BY_ID: dict[str, Rule] = {rule.rule_id: rule for rule in RULES}

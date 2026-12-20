@@ -59,10 +59,27 @@ what to whom, and how the messages chain into one payment lifecycle:
 `auto`). Auto-detection: `LclInstrm`/`SvcLvl` = `INST` → sepa-instant;
 `SvcLvl` = `SEPA` → sepa; `pacs.008` with UETR and non-EUR or
 DEBT/SHAR/CRED charges → cross-border; otherwise generic. The applied
-profile is always printed. Profile rules (`MXV039`–`MXV046`) encode
+profile is always printed. Profile rules (`MXV039`–`MXV046`, `MXV050`, `MXV052`–`MXV053`) encode
 the scheme rulebooks: SEPA is EUR/`SLEV`/IBAN-only, SEPA Instant must
 declare `INST`, cross-border requires UETR + agent BICs and forbids
 `SLEV`. See [ADR 0004](docs/adr/0004-scheme-profiles-as-rulebook-overlays.md).
+
+### Validated against: rulebook provenance
+
+Rulebooks move — CBPR+ on SWIFT's annual November standards-release
+cycle (swift.cbprplus.03 / SR2025 in force), EPC rulebooks on their
+own effective dates (2025 SCT/SCT Inst v1.2), postal-address rules
+twice in a year (hybrid since Nov 2025; unstructured removal planned
+Nov 2026, then deferred). So every verdict states what it was
+validated against, and every rule names its source rulebook:
+
+```text
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+```
+
+Versions in force, the address timeline, and how a new standards
+release gets adopted: [docs/rulebooks.md](docs/rulebooks.md)
+([ADR 0005](docs/adr/0005-rulebook-provenance.md)).
 
 ## Quickstart
 
@@ -85,24 +102,31 @@ Valid messages — exit code `0`:
 $ PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml
 samples/valid-pain001.xml: VALID (pain.001.001.09)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs008.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs002.xml: VALID (pacs.002.001.10)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 pacs.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pain002.xml: VALID (pain.002.001.10)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 pain.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs009-cov.xml: VALID (pacs.009.001.08)
   Profile: generic (auto-detected), variant: COV
+  Validated against: ISO 20022 pacs.009.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-camt053.xml: VALID (camt.053.001.08)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 camt.053.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-camt054.xml: VALID (camt.054.001.08)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 camt.054.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   Summary: 0 error(s), 0 warning(s)
 ```
 
@@ -116,6 +140,7 @@ Each invalid sample demonstrates exactly one rule — exit code `1`:
 $ PYTHONPATH=src python -m mx_message_validator samples/invalid-iban-checksum.xml
 samples/invalid-iban-checksum.xml: INVALID (pain.001.001.09)
   Profile: generic (auto-detected)
+  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
   ERRORS (1):
     [MXV016] /Document/CstmrCdtTrfInitn/PmtInf/CdtTrfTxInf[1]/CdtrAcct/Id/IBAN
       IBAN 'NL91ABNA0417164301' fails the mod-97 checksum.
@@ -137,18 +162,36 @@ cross-border (above) and invalid as SEPA:
 $ PYTHONPATH=src python -m mx_message_validator --profile sepa samples/valid-pacs008.xml
 samples/valid-pacs008.xml: INVALID (pacs.008.001.08)
   Profile: sepa (explicit)
-  ERRORS (2):
-    [MXV040] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf[1]/ChrgBr
-      ChrgBr SHAR under the sepa profile; SEPA charges must be SLEV.
-      Fix: Set ChrgBr to SLEV.
-    [MXV040] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf[2]/ChrgBr
+  Validated against: ISO 20022 pacs.008.001.08 · EPC 2025 SCT Rulebook v1.2 · EPC address guidance EPC153-22 v2.2 · MXscope rules v0.3.0
+  ERRORS (1):
+    [MXV040 · epc-sct-2025-v1.2] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/ChrgBr
       ChrgBr SHAR under the sepa profile; SEPA charges must be SLEV.
       Fix: Set ChrgBr to SLEV.
   WARNINGS (1):
-    [MXV042] /Document
+    [MXV042 · epc-sct-2025-v1.2] /Document
       No SvcLvl/Cd = SEPA declared under the sepa profile.
       Fix: Add SvcLvl/Cd = SEPA, or confirm the channel implies it.
-  Summary: 2 error(s), 1 warning(s)
+  Summary: 1 error(s), 1 warning(s)
+```
+
+Postal addresses are classified structured / hybrid / unstructured
+(MXV047–MXV051). Hybrid + structured is clean; fully unstructured is
+valid-with-warning under scheme profiles while removal is deferred:
+
+```bash
+$ PYTHONPATH=src python -m mx_message_validator samples/valid-pacs008-hybrid-address.xml samples/warning-unstructured-address.xml
+samples/valid-pacs008-hybrid-address.xml: VALID (pacs.008.001.08)
+  Profile: cross-border (auto-detected)
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Summary: 0 error(s), 0 warning(s)
+samples/warning-unstructured-address.xml: VALID (pacs.008.001.08)
+  Profile: cross-border (auto-detected)
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  WARNINGS (1):
+    [MXV050 · epc-address-guidance] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/Cdtr/PstlAdr
+      Fully unstructured postal address under the cross-border profile. Still accepted — the Nov 2026 removal was deferred with no new date — but migrate to hybrid or structured.
+      Fix: Migrate to a hybrid address (TwnNm + Ctry + up to 2 AdrLine) or a fully structured address before a new removal date lands.
+  Summary: 0 error(s), 1 warning(s)
 ```
 
 Machine-readable output and structured logs:
@@ -159,9 +202,10 @@ PYTHONPATH=src python -m mx_message_validator --verbose samples/valid-pacs008.xm
 ```
 
 `--format json` prints one object per file with `profile`,
-`profile_source`, `variant` (pacs.009 COV/core), `valid`, `summary`
-counts, and `findings` (rule ID, severity, XPath-ish location,
-message, remediation). `--verbose` additionally writes structured JSON
+`profile_source`, `variant` (pacs.009 COV/core), `validated_against`
++ `rulebooks` + `mxscope_version` provenance, `valid`, `summary`
+counts, and `findings` (rule ID, severity, source rulebook, XPath-ish
+location, message, remediation). `--verbose` additionally writes structured JSON
 log lines (with a per-run correlation ID) to stderr.
 
 ### Exit codes
@@ -193,7 +237,7 @@ are deterministically testable, and `profile=` forces a scheme rulebook
 
 ## Rules
 
-46 rules, `MXV001`–`MXV046`, each with a stable ID, severity,
+53 rules, `MXV001`–`MXV053`, each with a stable ID, severity, source rulebook,
 description and remediation text. Full catalogue:
 [docs/rules.md](docs/rules.md). A test asserts the catalogue in code,
 the check functions and that document never drift apart.
@@ -211,7 +255,7 @@ CLI / library caller
                                      (pain/pacs/camt families)
                                              │
                                              ▼
-                                   rule checks (MXV004–MXV046)
+                                   rule checks (MXV004–MXV053)
                                    + scheme profile overlay
                                              │
                                              ▼
@@ -229,8 +273,9 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
 Per-rule tests (including IBAN mod-97, Decimal control sums, duplicate
-detection, XXE rejection, unsupported namespaces), CLI exit codes and
-JSON shape, and catalogue/documentation consistency. CI runs the
+detection, XXE rejection, unsupported namespaces, postal-address forms,
+CBPR+ one-transaction/UETR rules, rulebook provenance), CLI exit codes
+and JSON shape, and catalogue/documentation consistency. CI runs the
 suite on Python 3.11 and 3.12 plus a smoke check that the samples
 produce their documented exit codes.
 

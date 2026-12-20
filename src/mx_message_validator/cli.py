@@ -63,14 +63,26 @@ def _render_text(results: list[ValidationResult]) -> str:
         lines.append(
             f"  Profile: {result.profile} ({profile_note}){variant_note}"
         )
+        if result.validated_against:
+            lines.append(
+                "  Validated against: "
+                + " · ".join(result.validated_against)
+            )
         for severity in (Severity.ERROR, Severity.WARNING):
             group = [f for f in result.findings if f.severity is severity]
             if not group:
                 continue
             lines.append(f"  {severity.value.upper()}S ({len(group)}):")
             for finding in group:
+                source_note = (
+                    f" · {finding.source}"
+                    if finding.source not in (
+                        "iso20022-base", "mxscope-business-rules")
+                    else ""
+                )
                 lines.append(
-                    f"    [{finding.rule_id}] {finding.location}"
+                    f"    [{finding.rule_id}{source_note}] "
+                    f"{finding.location}"
                 )
                 lines.append(f"      {finding.message}")
                 lines.append(f"      Fix: {finding.remediation}")
@@ -144,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
                 "profile": result.profile,
                 "profile_source": result.profile_source,
                 "variant": result.variant,
+                "validated_against": result.validated_against,
+                "mxscope_version": result.mxscope_version,
                 "valid": result.valid,
                 "errors": result.error_count,
                 "warnings": result.warning_count,
