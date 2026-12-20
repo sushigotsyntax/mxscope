@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mx-message-validator"
+version = "0.1.0"
+description = "Business-rule validator for ISO 20022 (MX) payment messages: pain.001 and pacs.008"
+readme = "README.md"
+requires-python = ">=3.11"
+# Zero runtime dependencies by design — see docs/adr/0001.
+dependencies = []
+
+[project.scripts]
+mx-message-validator = "mx_message_validator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
