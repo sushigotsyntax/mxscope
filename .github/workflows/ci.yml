@@ -18,7 +18,7 @@ jobs:
       - name: Run test suite
         run: PYTHONPATH=src python -m unittest discover -s tests -v
       - name: Smoke — valid samples exit 0
-        run: PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml
+        run: PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml samples/valid-pacs008-hybrid-address.xml samples/warning-unstructured-address.xml
       - name: Smoke — invalid samples exit 1
         run: |
           set +e
