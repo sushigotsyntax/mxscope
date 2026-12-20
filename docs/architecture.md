@@ -5,9 +5,9 @@
 | Module | Responsibility |
 |---|---|
 | `cli.py` | Argument parsing, file I/O, text/JSON rendering, exit codes, structured JSON logging. The only module that touches the filesystem or stdout. |
-| `validator.py` | The engine: safety guards, XML parsing, namespace recognition, extraction of a message-type-neutral model, and the rule check functions keyed by catalogue ID. |
+| `validator.py` | The engine: safety guards, XML parsing, namespace recognition, extraction of a message-type-neutral model, scheme-profile detection, and the rule check functions keyed by catalogue ID. |
 | `rules.py` | The rule catalogue as data: ID, severity, title, description, remediation, applicability ([ADR 0002](adr/0002-rule-catalogue-as-data.md)). |
-| `reference.py` | Documented reference subsets: supported messages, currency exponents, IBAN country lengths, charge-bearer codes. |
+| `reference.py` | Documented reference subsets: supported messages, scheme profiles, currency exponents, IBAN country lengths, charge-bearer/status/balance codes. |
 | `iban.py` | ISO 13616 format, country-length and mod-97 checksum logic, isolated so it is unit-testable on its own. |
 | `models.py` | `Finding`, `Severity`, `ValidationResult` and their JSON shapes. |
 
@@ -22,7 +22,7 @@ flowchart TD
     C --> D{Namespace<br/>recognised?}
     D -- no --> F3[MXV003 finding]
     D -- yes --> E[Extract message model<br/>pain.001 or pacs.008]
-    E --> G[Rule checks MXV004-MXV024<br/>filtered by applicability]
+    E --> G[Rule checks MXV004-MXV046<br/>filtered by family + scheme profile]
     G --> H[Findings sorted:<br/>errors first, then rule ID]
     H --> I[Text or JSON output<br/>+ exit code]
 ```
@@ -31,9 +31,16 @@ flowchart TD
 
 - **Message-type-neutral model.** pain.001 nests transactions under
   `PmtInf` with the debtor at payment-information level; pacs.008 has
-  flat `CdtTrfTxInf` elements with debtor/creditor per transaction.
-  Extraction absorbs that difference once, so each rule is written
-  against one model instead of twice against two XML shapes.
+  flat `CdtTrfTxInf` elements; status reports carry status entries
+  with original references; camt messages carry statements with
+  balances and entries; pacs.009 carries a COV/core variant.
+  Extraction absorbs those differences once, so each rule is written
+  against one model instead of seven XML shapes.
+- **Scheme profiles as overlays** ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)).
+  Base rules always run; MXV039–MXV046 run only under their profile.
+  Detection reads declared signals first (`SvcLvl`/`LclInstrm`), then
+  infers (UETR + charges/currency); the applied profile is reported
+  with every verdict.
 - **Findings, not exceptions.** Malformed XML, hostile DOCTYPEs and
   unsupported namespaces are findings with rule IDs. The only
   exception the library raises for input is `ValueError` for the size

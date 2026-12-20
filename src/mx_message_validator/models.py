@@ -34,6 +34,13 @@ class ValidationResult:
     source: str
     message_type: str | None  # e.g. "pain.001.001.09"; None if unrecognised
     findings: list[Finding] = field(default_factory=list)
+    # Scheme profile actually applied (generic/sepa/sepa-instant/
+    # cross-border) and whether it was auto-detected or explicit.
+    profile: str = "generic"
+    profile_source: str = "auto"  # "auto" | "explicit"
+    # Message variant where the definition has named flavours,
+    # e.g. pacs.009 "COV" (cover) vs "core".  None otherwise.
+    variant: str | None = None
 
     @property
     def error_count(self) -> int:
@@ -52,6 +59,9 @@ class ValidationResult:
         return {
             "file": self.source,
             "message_type": self.message_type,
+            "profile": self.profile,
+            "profile_source": self.profile_source,
+            "variant": self.variant,
             "valid": self.valid,
             "summary": {
                 "errors": self.error_count,

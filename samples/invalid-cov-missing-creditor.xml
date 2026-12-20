@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample data. Names are fictional; IBANs are published examples. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.009.001.08">
+  <FIToFIFinInstnCdtTrf>
+    <GrpHdr>
+      <MsgId>COV-2026-0001</MsgId>
+      <CreDtTm>2026-12-20T11:00:00+01:00</CreDtTm>
+      <NbOfTxs>1</NbOfTxs>
+      <SttlmInf><SttlmMtd>CLRG</SttlmMtd></SttlmInf>
+    </GrpHdr>
+    <CdtTrfTxInf>
+      <PmtId>
+        <InstrId>COV-INSTR-1</InstrId>
+        <EndToEndId>ORDER-7001</EndToEndId>
+        <UETR>3f6b2c8e-1a4d-4e5f-9b0c-1234567890ab</UETR>
+      </PmtId>
+      <IntrBkSttlmAmt Ccy="EUR">5000.00</IntrBkSttlmAmt>
+      <ChrgBr>SHAR</ChrgBr>
+      <InstgAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></InstgAgt>
+      <InstdAgt><FinInstnId><BICFI>ABNANL2A</BICFI></FinInstnId></InstdAgt>
+      <UndrlygCstmrCdtTrf>
+        <Dbtr><Nm>Mira Kapoor</Nm></Dbtr>
+        <DbtrAcct><Id><IBAN>DE89370400440532013000</IBAN></Id></DbtrAcct>
+        <DbtrAgt><FinInstnId><BICFI>DEUTDEFF</BICFI></FinInstnId></DbtrAgt>
+        <CdtrAgt><FinInstnId><BICFI>ABNANL2A</BICFI></FinInstnId></CdtrAgt>
+        <Cdtr/>
+        <CdtrAcct><Id><IBAN>NL91ABNA0417164300</IBAN></Id></CdtrAcct>
+      </UndrlygCstmrCdtTrf>
+    </CdtTrfTxInf>
+  </FIToFIFinInstnCdtTrf>
+</Document>

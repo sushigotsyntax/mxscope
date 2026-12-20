@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mx-message-validator"
-version = "0.1.0"
-description = "Business-rule validator for ISO 20022 (MX) payment messages: pain.001 and pacs.008"
+version = "0.2.0"
+description = "MXscope: business-rule validator for ISO 20022 (MX) messages (pain/pacs/camt) with scheme profiles"
 readme = "README.md"
 requires-python = ">=3.11"
 # Zero runtime dependencies by design — see docs/adr/0001.

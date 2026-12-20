@@ -20,7 +20,15 @@ from typing import Callable, Iterable, Iterator
 
 from . import iban as iban_mod
 from .models import Finding, ValidationResult
-from .reference import CHARGE_BEARERS, CURRENCY_EXPONENTS, SUPPORTED_MESSAGES
+from .reference import (
+    BALANCE_TYPES,
+    CHARGE_BEARERS,
+    CREDIT_DEBIT_INDICATORS,
+    CURRENCY_EXPONENTS,
+    PROFILES,
+    STATUS_CODES,
+    SUPPORTED_MESSAGES,
+)
 from .rules import RULES_BY_ID
 
 MAX_MESSAGE_BYTES = 5 * 1024 * 1024  # 5 MiB; real MX messages are far smaller
@@ -59,6 +67,50 @@ class Transaction:
     charge_bearers: list[Field] = field(default_factory=list)
     remittance: list[Field] = field(default_factory=list)
     uetr: Field | None = None
+    # (kind, field) for debtor/creditor accounts; kind is "IBAN"/"Othr"
+    account_ids: list[tuple[str, Field]] = field(default_factory=list)
+    debtor_agent_bic: Field | None = None
+    creditor_agent_bic: Field | None = None
+    # pacs.009 only
+    instg_agent_bic: Field | None = None
+    instd_agent_bic: Field | None = None
+    underlying_debtor_name: Field | None = None
+    underlying_creditor_name: Field | None = None
+
+
+@dataclass
+class StatusEntry:
+    """One GrpSts/PmtInfSts/TxSts with its reason and original reference."""
+
+    status: Field
+    reason_code: Field | None = None
+    orgnl_end_to_end_id: Field | None = None  # transaction level only
+
+
+@dataclass
+class Balance:
+    type_code: Field
+    amount: Field
+    credit_debit: Field
+
+
+@dataclass
+class Entry:
+    amount: Field
+    credit_debit: Field
+    booking_date: Field
+
+
+@dataclass
+class Statement:
+    """One camt.053 Stmt or camt.054 Ntfctn."""
+
+    stmt_id: Field
+    account_id: Field  # value may be None; kind says how it was identified
+    account_kind: str | None  # "IBAN" | "Othr" | None
+    balances: list[Balance] = field(default_factory=list)
+    entries: list[Entry] = field(default_factory=list)
+    declared_entry_count: Field | None = None
 
 
 @dataclass
@@ -75,6 +127,19 @@ class Message:
     # charge bearers that sit at PmtInf level (pain.001)
     extra_charge_bearers: list[Field] = field(default_factory=list)
     extra_bics: list[Field] = field(default_factory=list)
+    extra_ibans: list[Field] = field(default_factory=list)
+    # amounts judged for currency rules but not positivity (camt
+    # balances/entries; entry positivity is MXV035)
+    extra_amounts: list[Field] = field(default_factory=list)
+    # scheme-profile signals
+    service_levels: list[Field] = field(default_factory=list)
+    local_instruments: list[Field] = field(default_factory=list)
+    # status reports
+    statuses: list[StatusEntry] = field(default_factory=list)
+    original_refs: list[tuple[Field, Field]] = field(default_factory=list)
+    # camt statements/notifications
+    statements: list[Statement] = field(default_factory=list)
+    variant: str | None = None  # pacs.009: "COV" | "core"
 
 
 class _Locator:
@@ -139,6 +204,18 @@ class _Extractor:
             for el in self.findall(parent, path)
         ]
 
+    def account_id(
+        self, parent: ET.Element, path: str, fallback: str
+    ) -> tuple[str | None, Field]:
+        """Identify an account element: IBAN, other ID, or nothing."""
+        iban = self.field(parent, f"{path}/m:Id/m:IBAN", f"{fallback}/Id/IBAN")
+        if iban.value is not None:
+            return "IBAN", iban
+        other = self.field(parent, f"{path}/m:Id/m:Othr/m:Id", f"{fallback}/Id/Othr/Id")
+        if other.value is not None:
+            return "Othr", other
+        return None, Field(None, fallback)
+
     def amount_field(
         self, parent: ET.Element, path: str, fallback: str
     ) -> Field:
@@ -157,7 +234,16 @@ def _extract_pain001(ex: _Extractor, body: ET.Element) -> Message:
     execution_dates: list[Field] = []
     extra_chrg: list[Field] = []
     extra_bics: list[Field] = []
+    service_levels: list[Field] = []
+    local_instruments: list[Field] = []
     for pmt_inf in ex.findall(body, "m:PmtInf"):
+        service_levels += ex.fields(
+            pmt_inf, "m:PmtTpInf/m:SvcLvl/m:Cd", f"{base}/PmtInf/PmtTpInf/SvcLvl/Cd"
+        )
+        local_instruments += ex.fields(
+            pmt_inf, "m:PmtTpInf/m:LclInstrm/m:Cd",
+            f"{base}/PmtInf/PmtTpInf/LclInstrm/Cd",
+        )
         # ReqdExctnDt carries either Dt (pain.001.001.09) or DtTm.
         dt = ex.field(pmt_inf, "m:ReqdExctnDt/m:Dt", f"{base}/PmtInf/ReqdExctnDt/Dt")
         if dt.value is None:
@@ -173,7 +259,22 @@ def _extract_pain001(ex: _Extractor, body: ET.Element) -> Message:
         debtor_iban = ex.fields(
             pmt_inf, "m:DbtrAcct/m:Id/m:IBAN", f"{base}/PmtInf/DbtrAcct/Id/IBAN"
         )
+        debtor_acct = ex.account_id(pmt_inf, "m:DbtrAcct", f"{base}/PmtInf/DbtrAcct")
+        debtor_agent_bic = ex.field(
+            pmt_inf, "m:DbtrAgt/m:FinInstnId/m:BICFI", f"{base}/PmtInf/DbtrAgt"
+        )
         for tx in ex.findall(pmt_inf, "m:CdtTrfTxInf"):
+            service_levels += ex.fields(
+                tx, "m:PmtTpInf/m:SvcLvl/m:Cd",
+                f"{base}/PmtInf/CdtTrfTxInf/PmtTpInf/SvcLvl/Cd",
+            )
+            local_instruments += ex.fields(
+                tx, "m:PmtTpInf/m:LclInstrm/m:Cd",
+                f"{base}/PmtInf/CdtTrfTxInf/PmtTpInf/LclInstrm/Cd",
+            )
+            creditor_acct = ex.account_id(
+                tx, "m:CdtrAcct", f"{base}/PmtInf/CdtTrfTxInf/CdtrAcct"
+            )
             transactions.append(
                 Transaction(
                     end_to_end_id=ex.field(
@@ -204,6 +305,15 @@ def _extract_pain001(ex: _Extractor, body: ET.Element) -> Message:
                         tx, "m:RmtInf/m:Ustrd",
                         f"{base}/PmtInf/CdtTrfTxInf/RmtInf/Ustrd",
                     ),
+                    account_ids=[
+                        (debtor_acct[0] or "none", debtor_acct[1]),
+                        (creditor_acct[0] or "none", creditor_acct[1]),
+                    ],
+                    debtor_agent_bic=debtor_agent_bic,
+                    creditor_agent_bic=ex.field(
+                        tx, "m:CdtrAgt/m:FinInstnId/m:BICFI",
+                        f"{base}/PmtInf/CdtTrfTxInf/CdtrAgt",
+                    ),
                 )
             )
     ctrl = ex.field(grp, "m:CtrlSum", f"{base}/GrpHdr/CtrlSum")
@@ -218,6 +328,8 @@ def _extract_pain001(ex: _Extractor, body: ET.Element) -> Message:
         execution_dates=execution_dates,
         extra_charge_bearers=extra_chrg,
         extra_bics=extra_bics,
+        service_levels=service_levels,
+        local_instruments=local_instruments,
     )
 
 
@@ -226,7 +338,18 @@ def _extract_pacs008(ex: _Extractor, body: ET.Element) -> Message:
     grp = ex.find(body, "m:GrpHdr")
     grp = grp if grp is not None else body
     transactions: list[Transaction] = []
+    service_levels: list[Field] = []
+    local_instruments: list[Field] = []
     for tx in ex.findall(body, "m:CdtTrfTxInf"):
+        service_levels += ex.fields(
+            tx, "m:PmtTpInf/m:SvcLvl/m:Cd", f"{base}/CdtTrfTxInf/PmtTpInf/SvcLvl/Cd"
+        )
+        local_instruments += ex.fields(
+            tx, "m:PmtTpInf/m:LclInstrm/m:Cd",
+            f"{base}/CdtTrfTxInf/PmtTpInf/LclInstrm/Cd",
+        )
+        debtor_acct = ex.account_id(tx, "m:DbtrAcct", f"{base}/CdtTrfTxInf/DbtrAcct")
+        creditor_acct = ex.account_id(tx, "m:CdtrAcct", f"{base}/CdtTrfTxInf/CdtrAcct")
         uetr = ex.field(
             tx, "m:PmtId/m:UETR", f"{base}/CdtTrfTxInf/PmtId/UETR"
         )
@@ -268,6 +391,18 @@ def _extract_pacs008(ex: _Extractor, body: ET.Element) -> Message:
                     tx, "m:RmtInf/m:Ustrd", f"{base}/CdtTrfTxInf/RmtInf/Ustrd"
                 ),
                 uetr=uetr if uetr.value is not None else None,
+                account_ids=[
+                    (debtor_acct[0] or "none", debtor_acct[1]),
+                    (creditor_acct[0] or "none", creditor_acct[1]),
+                ],
+                debtor_agent_bic=ex.field(
+                    tx, "m:DbtrAgt/m:FinInstnId/m:BICFI",
+                    f"{base}/CdtTrfTxInf/DbtrAgt",
+                ),
+                creditor_agent_bic=ex.field(
+                    tx, "m:CdtrAgt/m:FinInstnId/m:BICFI",
+                    f"{base}/CdtTrfTxInf/CdtrAgt",
+                ),
             )
         )
     ctrl = ex.field(grp, "m:CtrlSum", f"{base}/GrpHdr/CtrlSum")
@@ -279,6 +414,193 @@ def _extract_pacs008(ex: _Extractor, body: ET.Element) -> Message:
         nb_of_txs=ex.field(grp, "m:NbOfTxs", f"{base}/GrpHdr/NbOfTxs"),
         ctrl_sum=ctrl if ctrl.value is not None else None,
         transactions=transactions,
+        service_levels=service_levels,
+        local_instruments=local_instruments,
+    )
+
+
+def _header(ex: _Extractor, body: ET.Element, base: str) -> tuple[Field, Field]:
+    grp = ex.find(body, "m:GrpHdr")
+    grp = grp if grp is not None else body
+    return (
+        ex.field(grp, "m:MsgId", f"{base}/GrpHdr/MsgId"),
+        ex.field(grp, "m:CreDtTm", f"{base}/GrpHdr/CreDtTm"),
+    )
+
+
+def _empty_field(location: str) -> Field:
+    return Field(None, location)
+
+
+def _status_entry(
+    ex: _Extractor, parent: ET.Element, status_path: str, base: str,
+    *, transaction: bool = False,
+) -> StatusEntry:
+    reason = ex.field(parent, "m:StsRsnInf/m:Rsn/m:Cd", f"{base}/StsRsnInf/Rsn/Cd")
+    orgnl = (
+        ex.field(parent, "m:OrgnlEndToEndId", f"{base}/OrgnlEndToEndId")
+        if transaction else None
+    )
+    return StatusEntry(
+        status=ex.field(parent, status_path, f"{base}/{status_path[2:]}"),
+        reason_code=reason if reason.value is not None else None,
+        orgnl_end_to_end_id=orgnl,
+    )
+
+
+def _extract_status_report(
+    ex: _Extractor, body: ET.Element, message_type: str, family: str,
+    body_name: str,
+) -> Message:
+    """pacs.002 / pain.002: who is reporting what about which original."""
+    base = f"/Document/{body_name}"
+    msg_id, creation = _header(ex, body, base)
+    statuses: list[StatusEntry] = []
+    original_refs: list[tuple[Field, Field]] = []
+    for grp_sts in ex.findall(body, "m:OrgnlGrpInfAndSts"):
+        original_refs.append((
+            ex.field(grp_sts, "m:OrgnlMsgId", f"{base}/OrgnlGrpInfAndSts/OrgnlMsgId"),
+            ex.field(
+                grp_sts, "m:OrgnlMsgNmId", f"{base}/OrgnlGrpInfAndSts/OrgnlMsgNmId"
+            ),
+        ))
+        if ex.find(grp_sts, "m:GrpSts") is not None:
+            statuses.append(_status_entry(
+                ex, grp_sts, "m:GrpSts", f"{base}/OrgnlGrpInfAndSts"))
+        for tx in ex.findall(grp_sts, "m:TxInfAndSts"):
+            statuses.append(_status_entry(
+                ex, tx, "m:TxSts", f"{base}/OrgnlGrpInfAndSts/TxInfAndSts",
+                transaction=True))
+    # pain.002 nests transaction status under payment-information status.
+    for pmt_sts in ex.findall(body, "m:OrgnlPmtInfAndSts"):
+        if ex.find(pmt_sts, "m:PmtInfSts") is not None:
+            statuses.append(_status_entry(
+                ex, pmt_sts, "m:PmtInfSts", f"{base}/OrgnlPmtInfAndSts"))
+        for tx in ex.findall(pmt_sts, "m:TxInfAndSts"):
+            statuses.append(_status_entry(
+                ex, tx, "m:TxSts", f"{base}/OrgnlPmtInfAndSts/TxInfAndSts",
+                transaction=True))
+    if not original_refs:
+        original_refs.append((
+            _empty_field(f"{base}/OrgnlGrpInfAndSts/OrgnlMsgId"),
+            _empty_field(f"{base}/OrgnlGrpInfAndSts/OrgnlMsgNmId"),
+        ))
+    return Message(
+        message_type=message_type, family=family, msg_id=msg_id,
+        creation=creation, nb_of_txs=_empty_field(f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=None, transactions=[], statuses=statuses,
+        original_refs=original_refs,
+    )
+
+
+def _extract_pacs009(ex: _Extractor, body: ET.Element) -> Message:
+    base = "/Document/FIToFIFinInstnCdtTrf"
+    grp = ex.find(body, "m:GrpHdr")
+    grp = grp if grp is not None else body
+    transactions: list[Transaction] = []
+    is_cover = False
+    for tx in ex.findall(body, "m:CdtTrfTxInf"):
+        undrlyg = ex.find(tx, "m:UndrlygCstmrCdtTrf")
+        if undrlyg is not None:
+            is_cover = True
+        uetr = ex.field(tx, "m:PmtId/m:UETR", f"{base}/CdtTrfTxInf/PmtId/UETR")
+        instg = ex.field(
+            tx, "m:InstgAgt/m:FinInstnId/m:BICFI", f"{base}/CdtTrfTxInf/InstgAgt")
+        instd = ex.field(
+            tx, "m:InstdAgt/m:FinInstnId/m:BICFI", f"{base}/CdtTrfTxInf/InstdAgt")
+        undrlyg_base = f"{base}/CdtTrfTxInf/UndrlygCstmrCdtTrf"
+        transactions.append(Transaction(
+            end_to_end_id=ex.field(
+                tx, "m:PmtId/m:EndToEndId", f"{base}/CdtTrfTxInf/PmtId/EndToEndId"),
+            amount=ex.amount_field(
+                tx, "m:IntrBkSttlmAmt", f"{base}/CdtTrfTxInf/IntrBkSttlmAmt"),
+            debtor_name=_empty_field(f"{undrlyg_base}/Dbtr/Nm"),
+            creditor_name=_empty_field(f"{undrlyg_base}/Cdtr/Nm"),
+            ibans=(
+                ex.fields(undrlyg, "m:DbtrAcct/m:Id/m:IBAN",
+                          f"{undrlyg_base}/DbtrAcct/Id/IBAN")
+                + ex.fields(undrlyg, "m:CdtrAcct/m:Id/m:IBAN",
+                            f"{undrlyg_base}/CdtrAcct/Id/IBAN")
+            ) if undrlyg is not None else [],
+            bics=[f for f in (instg, instd) if f.value is not None],
+            charge_bearers=ex.fields(tx, "m:ChrgBr", f"{base}/CdtTrfTxInf/ChrgBr"),
+            uetr=uetr if uetr.value is not None else None,
+            instg_agent_bic=instg,
+            instd_agent_bic=instd,
+            underlying_debtor_name=(
+                ex.field(undrlyg, "m:Dbtr/m:Nm", f"{undrlyg_base}/Dbtr/Nm")
+                if undrlyg is not None else None
+            ),
+            underlying_creditor_name=(
+                ex.field(undrlyg, "m:Cdtr/m:Nm", f"{undrlyg_base}/Cdtr/Nm")
+                if undrlyg is not None else None
+            ),
+        ))
+    ctrl = ex.field(grp, "m:CtrlSum", f"{base}/GrpHdr/CtrlSum")
+    msg_id, creation = _header(ex, body, base)
+    return Message(
+        message_type="pacs.009.001.08", family="pacs.009", msg_id=msg_id,
+        creation=creation,
+        nb_of_txs=ex.field(grp, "m:NbOfTxs", f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=ctrl if ctrl.value is not None else None,
+        transactions=transactions,
+        variant="COV" if is_cover else "core",
+    )
+
+
+def _extract_camt(
+    ex: _Extractor, body: ET.Element, message_type: str, family: str,
+    body_name: str, item_name: str,
+) -> Message:
+    """camt.053 statements / camt.054 notifications share one shape."""
+    base = f"/Document/{body_name}"
+    msg_id, creation = _header(ex, body, base)
+    statements: list[Statement] = []
+    extra_ibans: list[Field] = []
+    extra_amounts: list[Field] = []
+    for item in ex.findall(body, f"m:{item_name}"):
+        item_base = f"{base}/{item_name}"
+        kind, account = ex.account_id(item, "m:Acct", f"{item_base}/Acct")
+        if kind == "IBAN":
+            extra_ibans.append(account)
+        balances: list[Balance] = []
+        for bal in ex.findall(item, "m:Bal"):
+            amount = ex.amount_field(bal, "m:Amt", f"{item_base}/Bal/Amt")
+            extra_amounts.append(amount)
+            balances.append(Balance(
+                type_code=ex.field(
+                    bal, "m:Tp/m:CdOrPrtry/m:Cd", f"{item_base}/Bal/Tp/CdOrPrtry/Cd"),
+                amount=amount,
+                credit_debit=ex.field(bal, "m:CdtDbtInd", f"{item_base}/Bal/CdtDbtInd"),
+            ))
+        entries: list[Entry] = []
+        for ntry in ex.findall(item, "m:Ntry"):
+            amount = ex.amount_field(ntry, "m:Amt", f"{item_base}/Ntry/Amt")
+            extra_amounts.append(amount)
+            booking = ex.field(ntry, "m:BookgDt/m:Dt", f"{item_base}/Ntry/BookgDt/Dt")
+            if booking.value is None:
+                booking = ex.field(
+                    ntry, "m:BookgDt/m:DtTm", f"{item_base}/Ntry/BookgDt/Dt")
+            entries.append(Entry(
+                amount=amount,
+                credit_debit=ex.field(
+                    ntry, "m:CdtDbtInd", f"{item_base}/Ntry/CdtDbtInd"),
+                booking_date=booking,
+            ))
+        declared = ex.field(
+            item, "m:TxsSummry/m:TtlNtries/m:NbOfNtries",
+            f"{item_base}/TxsSummry/TtlNtries/NbOfNtries")
+        statements.append(Statement(
+            stmt_id=ex.field(item, "m:Id", f"{item_base}/Id"),
+            account_id=account, account_kind=kind,
+            balances=balances, entries=entries,
+            declared_entry_count=declared if declared.value is not None else None,
+        ))
+    return Message(
+        message_type=message_type, family=family, msg_id=msg_id,
+        creation=creation, nb_of_txs=_empty_field(f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=None, transactions=[], statements=statements,
+        extra_ibans=extra_ibans, extra_amounts=extra_amounts,
     )
 
 
@@ -316,13 +638,15 @@ def parse_amount(value: str | None) -> Decimal | None:
 
 
 # --------------------------------------------------------------------------
-# Rule checks.  Each takes (message, now) and yields findings.
+# Rule checks.  Each takes (message, now, profile) and yields findings.
+# Profile-scoped rules (MXV039+) only run under their profile; the
+# applicability filter in validate_bytes enforces that.
 # --------------------------------------------------------------------------
 
-Check = Callable[[Message, datetime], Iterable[Finding]]
+Check = Callable[[Message, datetime, str], Iterable[Finding]]
 
 
-def _check_msg_id(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_msg_id(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     value = msg.msg_id.value
     if value is None:
         yield _finding("MXV004", msg.msg_id.location, "GrpHdr/MsgId is missing.")
@@ -333,7 +657,7 @@ def _check_msg_id(msg: Message, now: datetime) -> Iterator[Finding]:
         )
 
 
-def _check_creation_parseable(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_creation_parseable(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     if msg.creation.value is None:
         yield _finding("MXV005", msg.creation.location, "GrpHdr/CreDtTm is missing.")
     elif parse_datetime(msg.creation.value) is None:
@@ -343,7 +667,7 @@ def _check_creation_parseable(msg: Message, now: datetime) -> Iterator[Finding]:
         )
 
 
-def _check_creation_not_future(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_creation_not_future(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     if msg.creation.value is None:
         return
     parsed = parse_datetime(msg.creation.value)
@@ -355,7 +679,7 @@ def _check_creation_not_future(msg: Message, now: datetime) -> Iterator[Finding]
         )
 
 
-def _check_nb_of_txs(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_nb_of_txs(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     value = msg.nb_of_txs.value
     actual = len(msg.transactions)
     if value is None:
@@ -377,7 +701,7 @@ def _check_nb_of_txs(msg: Message, now: datetime) -> Iterator[Finding]:
         )
 
 
-def _check_ctrl_sum(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_ctrl_sum(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     if msg.ctrl_sum is None or msg.ctrl_sum.value is None:
         return
     declared = parse_amount(msg.ctrl_sum.value)
@@ -398,7 +722,7 @@ def _check_ctrl_sum(msg: Message, now: datetime) -> Iterator[Finding]:
         )
 
 
-def _check_amount_positive(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_amount_positive(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for tx in msg.transactions:
         amount = parse_amount(tx.amount.value)
         if tx.amount.value is None:
@@ -415,52 +739,58 @@ def _check_amount_positive(msg: Message, now: datetime) -> Iterator[Finding]:
             )
 
 
-def _check_amount_decimals(msg: Message, now: datetime) -> Iterator[Finding]:
+def _all_amounts(msg: Message) -> Iterator[Field]:
     for tx in msg.transactions:
-        amount = parse_amount(tx.amount.value)
-        currency = tx.amount.currency
+        yield tx.amount
+    yield from msg.extra_amounts
+
+
+def _check_amount_decimals(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
+    for fld in _all_amounts(msg):
+        amount = parse_amount(fld.value)
+        currency = fld.currency
         if amount is None or currency not in CURRENCY_EXPONENTS:
             continue  # MXV009 / MXV011 / MXV012 cover those cases.
         exponent = CURRENCY_EXPONENTS[currency]
         places = max(0, -amount.as_tuple().exponent)
         if places > exponent:
             yield _finding(
-                "MXV010", tx.amount.location,
+                "MXV010", fld.location,
                 f"Amount {amount} has {places} decimal places; "
                 f"{currency} allows {exponent}.",
             )
 
 
-def _check_currency_format(msg: Message, now: datetime) -> Iterator[Finding]:
-    for tx in msg.transactions:
-        currency = tx.amount.currency
+def _check_currency_format(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
+    for fld in _all_amounts(msg):
+        currency = fld.currency
         if currency is None:
             yield _finding(
-                "MXV011", tx.amount.location, "Amount has no Ccy attribute."
+                "MXV011", fld.location, "Amount has no Ccy attribute."
             )
         elif not _CURRENCY_RE.match(currency):
             yield _finding(
-                "MXV011", tx.amount.location,
+                "MXV011", fld.location,
                 f"Currency {currency!r} is not a three-letter upper-case code.",
             )
 
 
-def _check_currency_known(msg: Message, now: datetime) -> Iterator[Finding]:
-    for tx in msg.transactions:
-        currency = tx.amount.currency
+def _check_currency_known(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
+    for fld in _all_amounts(msg):
+        currency = fld.currency
         if (
             currency is not None
             and _CURRENCY_RE.match(currency)
             and currency not in CURRENCY_EXPONENTS
         ):
             yield _finding(
-                "MXV012", tx.amount.location,
+                "MXV012", fld.location,
                 f"Currency {currency} is outside the documented known subset.",
             )
 
 
 def _check_name(rule_id: str, label: str) -> Check:
-    def check(msg: Message, now: datetime) -> Iterator[Finding]:
+    def check(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
         seen: set[str] = set()  # pain.001 debtor repeats per transaction
         for tx in msg.transactions:
             fld = tx.debtor_name if label == "Debtor" else tx.creditor_name
@@ -480,6 +810,10 @@ def _check_name(rule_id: str, label: str) -> Check:
 
 def _all_ibans(msg: Message) -> Iterator[Field]:
     seen: set[str] = set()
+    for fld in msg.extra_ibans:
+        if fld.location not in seen:
+            seen.add(fld.location)
+            yield fld
     for tx in msg.transactions:
         for fld in tx.ibans:
             if fld.location not in seen:
@@ -487,7 +821,7 @@ def _all_ibans(msg: Message) -> Iterator[Field]:
                 yield fld
 
 
-def _check_iban_format(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_iban_format(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for fld in _all_ibans(msg):
         if fld.value is None:
             continue
@@ -506,7 +840,7 @@ def _check_iban_format(msg: Message, now: datetime) -> Iterator[Finding]:
             )
 
 
-def _check_iban_checksum(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_iban_checksum(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for fld in _all_ibans(msg):
         if fld.value is None or not iban_mod.has_valid_format(fld.value):
             continue  # MXV015 covers malformed IBANs.
@@ -523,7 +857,7 @@ def _all_bics(msg: Message) -> Iterator[Field]:
         yield from tx.bics
 
 
-def _check_bic(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_bic(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for fld in _all_bics(msg):
         if fld.value is not None and not _BIC_RE.match(fld.value):
             yield _finding(
@@ -532,7 +866,7 @@ def _check_bic(msg: Message, now: datetime) -> Iterator[Finding]:
             )
 
 
-def _check_charge_bearer(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_charge_bearer(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     fields = list(msg.extra_charge_bearers)
     for tx in msg.transactions:
         fields += tx.charge_bearers
@@ -546,7 +880,7 @@ def _check_charge_bearer(msg: Message, now: datetime) -> Iterator[Finding]:
 
 
 def _check_execution_date_present(
-    msg: Message, now: datetime
+    msg: Message, now: datetime, profile: str
 ) -> Iterator[Finding]:
     for fld in msg.execution_dates:
         if fld.value is None:
@@ -561,7 +895,7 @@ def _check_execution_date_present(
 
 
 def _check_execution_date_not_past(
-    msg: Message, now: datetime
+    msg: Message, now: datetime, profile: str
 ) -> Iterator[Finding]:
     for fld in msg.execution_dates:
         if fld.value is None:
@@ -575,7 +909,7 @@ def _check_execution_date_not_past(
             )
 
 
-def _check_duplicate_end_to_end(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_duplicate_end_to_end(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     seen: dict[str, str] = {}
     for tx in msg.transactions:
         value = tx.end_to_end_id.value
@@ -590,7 +924,7 @@ def _check_duplicate_end_to_end(msg: Message, now: datetime) -> Iterator[Finding
             seen[value] = tx.end_to_end_id.location
 
 
-def _check_uetr(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_uetr(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for tx in msg.transactions:
         if tx.uetr is None or tx.uetr.value is None:
             continue
@@ -603,7 +937,7 @@ def _check_uetr(msg: Message, now: datetime) -> Iterator[Finding]:
             )
 
 
-def _check_remittance(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_remittance(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for tx in msg.transactions:
         for fld in tx.remittance:
             if fld.value is not None and len(fld.value) > 140:
@@ -614,7 +948,7 @@ def _check_remittance(msg: Message, now: datetime) -> Iterator[Finding]:
                 )
 
 
-def _check_end_to_end_present(msg: Message, now: datetime) -> Iterator[Finding]:
+def _check_end_to_end_present(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
     for tx in msg.transactions:
         value = tx.end_to_end_id.value
         if value is None:
@@ -626,6 +960,344 @@ def _check_end_to_end_present(msg: Message, now: datetime) -> Iterator[Finding]:
                 "MXV024", tx.end_to_end_id.location,
                 f"EndToEndId is {len(value)} characters; maximum is 35.",
             )
+
+
+
+# --- Status reports -------------------------------------------------------
+
+def _check_status_code(msg, now, profile):
+    for entry in msg.statuses:
+        value = entry.status.value
+        if value is None:
+            yield _finding("MXV025", entry.status.location, "Status code is missing.")
+        elif value not in STATUS_CODES:
+            yield _finding(
+                "MXV025", entry.status.location,
+                f"Status code {value!r} is not in the documented subset "
+                f"({', '.join(sorted(STATUS_CODES))}).",
+            )
+
+
+def _check_rejection_reason(msg, now, profile):
+    for entry in msg.statuses:
+        if entry.status.value == "RJCT" and (
+            entry.reason_code is None or entry.reason_code.value is None
+        ):
+            yield _finding(
+                "MXV026", entry.status.location,
+                "Status is RJCT but no StsRsnInf/Rsn/Cd reason code is given.",
+            )
+
+
+def _check_original_reference(msg, now, profile):
+    for msg_id, msg_name in msg.original_refs:
+        if msg_id.value is None:
+            yield _finding(
+                "MXV027", msg_id.location,
+                "OrgnlGrpInfAndSts/OrgnlMsgId is missing.",
+            )
+        if msg_name.value is None:
+            yield _finding(
+                "MXV027", msg_name.location,
+                "OrgnlGrpInfAndSts/OrgnlMsgNmId is missing.",
+            )
+
+
+def _check_original_end_to_end(msg, now, profile):
+    for entry in msg.statuses:
+        if entry.orgnl_end_to_end_id is None:
+            continue  # group / payment-information level
+        if entry.orgnl_end_to_end_id.value is None:
+            yield _finding(
+                "MXV028", entry.orgnl_end_to_end_id.location,
+                "TxInfAndSts/OrgnlEndToEndId is missing.",
+            )
+
+
+# --- pacs.009 -------------------------------------------------------------
+
+def _check_fi_agent_bics(msg, now, profile):
+    for tx in msg.transactions:
+        for label, fld in (("InstgAgt", tx.instg_agent_bic),
+                           ("InstdAgt", tx.instd_agent_bic)):
+            if fld is None or fld.value is None:
+                location = fld.location if fld else "/Document/FIToFIFinInstnCdtTrf"
+                yield _finding(
+                    "MXV029", location, f"{label} BICFI is missing."
+                )
+
+
+def _check_cover_underlying(msg, now, profile):
+    for tx in msg.transactions:
+        if tx.underlying_debtor_name is None:
+            continue  # core FI transfer, not a cover payment
+        for label, fld in (("debtor", tx.underlying_debtor_name),
+                           ("creditor", tx.underlying_creditor_name)):
+            if fld is None or fld.value is None:
+                location = fld.location if fld else "/Document/FIToFIFinInstnCdtTrf"
+                yield _finding(
+                    "MXV030", location,
+                    f"Cover payment is missing the underlying {label} name.",
+                )
+            elif len(fld.value) > 140:
+                yield _finding(
+                    "MXV030", fld.location,
+                    f"Underlying {label} name is {len(fld.value)} characters; "
+                    "maximum is 140.",
+                )
+
+
+# --- camt.053 / camt.054 --------------------------------------------------
+
+def _check_account_identification(msg, now, profile):
+    for stmt in msg.statements:
+        if stmt.account_kind is None:
+            yield _finding(
+                "MXV031", stmt.account_id.location,
+                "Account identification (Acct/Id) is missing.",
+            )
+
+
+def _check_statement_id(msg, now, profile):
+    for stmt in msg.statements:
+        if stmt.stmt_id.value is None:
+            yield _finding(
+                "MXV032", stmt.stmt_id.location,
+                "Statement/notification Id is missing.",
+            )
+
+
+def _check_balance_type(msg, now, profile):
+    for stmt in msg.statements:
+        for bal in stmt.balances:
+            value = bal.type_code.value
+            if value is None:
+                yield _finding(
+                    "MXV033", bal.type_code.location,
+                    "Balance type code is missing.",
+                )
+            elif value not in BALANCE_TYPES:
+                yield _finding(
+                    "MXV033", bal.type_code.location,
+                    f"Balance type {value!r} is not in the documented subset "
+                    f"({', '.join(sorted(BALANCE_TYPES))}).",
+                )
+
+
+def _check_credit_debit(msg, now, profile):
+    for stmt in msg.statements:
+        fields = [bal.credit_debit for bal in stmt.balances]
+        fields += [entry.credit_debit for entry in stmt.entries]
+        for fld in fields:
+            if fld.value is None:
+                yield _finding(
+                    "MXV034", fld.location, "CdtDbtInd is missing."
+                )
+            elif fld.value not in CREDIT_DEBIT_INDICATORS:
+                yield _finding(
+                    "MXV034", fld.location,
+                    f"CdtDbtInd {fld.value!r} is not CRDT or DBIT.",
+                )
+
+
+def _check_entry_amount(msg, now, profile):
+    for stmt in msg.statements:
+        for entry in stmt.entries:
+            amount = parse_amount(entry.amount.value)
+            if entry.amount.value is None:
+                yield _finding(
+                    "MXV035", entry.amount.location, "Entry amount is missing."
+                )
+            elif amount is None:
+                yield _finding(
+                    "MXV035", entry.amount.location,
+                    f"Entry amount {entry.amount.value!r} is not numeric.",
+                )
+            elif amount <= 0:
+                yield _finding(
+                    "MXV035", entry.amount.location,
+                    f"Entry amount {amount} must be greater than zero; "
+                    "direction comes from CdtDbtInd.",
+                )
+
+
+def _check_booking_date(msg, now, profile):
+    for stmt in msg.statements:
+        for entry in stmt.entries:
+            value = entry.booking_date.value
+            if value is not None and parse_date(value) is None:
+                yield _finding(
+                    "MXV036", entry.booking_date.location,
+                    f"BookgDt {value!r} is not a valid date.",
+                )
+
+
+def _signed(amount: Decimal, indicator: str | None) -> Decimal | None:
+    if indicator == "CRDT":
+        return amount
+    if indicator == "DBIT":
+        return -amount
+    return None
+
+
+def _check_balance_equation(msg, now, profile):
+    for stmt in msg.statements:
+        opening = next(
+            (b for b in stmt.balances if b.type_code.value == "OPBD"), None)
+        closing = next(
+            (b for b in stmt.balances if b.type_code.value == "CLBD"), None)
+        if opening is None or closing is None:
+            continue
+        currencies = {opening.amount.currency, closing.amount.currency}
+        currencies |= {e.amount.currency for e in stmt.entries}
+        if len(currencies) != 1:
+            continue  # multi-currency statement: equation is per currency
+        op_amt = parse_amount(opening.amount.value)
+        cl_amt = parse_amount(closing.amount.value)
+        if op_amt is None or cl_amt is None:
+            continue
+        op_signed = _signed(op_amt, opening.credit_debit.value)
+        cl_signed = _signed(cl_amt, closing.credit_debit.value)
+        if op_signed is None or cl_signed is None:
+            continue  # MXV034 reports the broken indicator
+        movement = Decimal("0")
+        for entry in stmt.entries:
+            amount = parse_amount(entry.amount.value)
+            signed = (
+                _signed(amount, entry.credit_debit.value)
+                if amount is not None else None
+            )
+            if signed is None:
+                movement = None
+                break
+            movement += signed
+        if movement is None:
+            continue
+        expected = op_signed + movement
+        if cl_signed != expected:
+            yield _finding(
+                "MXV037", closing.amount.location,
+                f"Closing balance does not reconcile: OPBD {op_signed} "
+                f"+ entries {movement} = {expected}, but CLBD is "
+                f"{cl_signed} (signed, {next(iter(currencies))}).",
+            )
+
+
+def _check_entry_count(msg, now, profile):
+    for stmt in msg.statements:
+        declared_field = stmt.declared_entry_count
+        if declared_field is None or declared_field.value is None:
+            continue
+        try:
+            declared = int(declared_field.value)
+        except ValueError:
+            yield _finding(
+                "MXV038", declared_field.location,
+                f"NbOfNtries {declared_field.value!r} is not an integer.",
+            )
+            continue
+        if declared != len(stmt.entries):
+            yield _finding(
+                "MXV038", declared_field.location,
+                f"NbOfNtries declares {declared} but the statement "
+                f"contains {len(stmt.entries)} entr"
+                f"{'y' if len(stmt.entries) == 1 else 'ies'}.",
+            )
+
+
+# --- Scheme profile overlays ----------------------------------------------
+
+def _check_sepa_currency(msg, now, profile):
+    for tx in msg.transactions:
+        currency = tx.amount.currency
+        if currency is not None and currency != "EUR":
+            yield _finding(
+                "MXV039", tx.amount.location,
+                f"Currency {currency} under the {profile} profile; "
+                "SEPA settles in EUR only.",
+            )
+
+
+def _all_charge_bearers(msg):
+    yield from msg.extra_charge_bearers
+    for tx in msg.transactions:
+        yield from tx.charge_bearers
+
+
+def _check_sepa_charges(msg, now, profile):
+    for fld in _all_charge_bearers(msg):
+        if fld.value is not None and fld.value != "SLEV":
+            yield _finding(
+                "MXV040", fld.location,
+                f"ChrgBr {fld.value} under the {profile} profile; "
+                "SEPA charges must be SLEV.",
+            )
+
+
+def _check_sepa_accounts(msg, now, profile):
+    for tx in msg.transactions:
+        for kind, fld in tx.account_ids:
+            if kind != "IBAN":
+                yield _finding(
+                    "MXV041", fld.location,
+                    f"Account identified by {kind} under the {profile} "
+                    "profile; SEPA requires IBAN identification.",
+                )
+
+
+def _check_sepa_service_level(msg, now, profile):
+    if not any(f.value == "SEPA" for f in msg.service_levels):
+        location = (
+            msg.service_levels[0].location if msg.service_levels
+            else "/Document"
+        )
+        yield _finding(
+            "MXV042", location,
+            "No SvcLvl/Cd = SEPA declared under the sepa profile.",
+        )
+
+
+def _check_instant_instrument(msg, now, profile):
+    declared = [f.value for f in msg.local_instruments + msg.service_levels]
+    if "INST" not in declared:
+        yield _finding(
+            "MXV043", "/Document",
+            "No LclInstrm/Cd = INST or SvcLvl/Cd = INST declared under "
+            "the sepa-instant profile.",
+        )
+
+
+def _check_cross_border_uetr(msg, now, profile):
+    for tx in msg.transactions:
+        if tx.uetr is None or tx.uetr.value is None:
+            yield _finding(
+                "MXV044", tx.end_to_end_id.location,
+                "UETR is missing under the cross-border profile "
+                "(SWIFT gpi tracking).",
+            )
+
+
+def _check_cross_border_agents(msg, now, profile):
+    for tx in msg.transactions:
+        for label, fld in (("DbtrAgt", tx.debtor_agent_bic),
+                           ("CdtrAgt", tx.creditor_agent_bic)):
+            if fld is None or fld.value is None:
+                location = fld.location if fld else "/Document/FIToFICstmrCdtTrf"
+                yield _finding(
+                    "MXV045", location,
+                    f"{label} BICFI is missing under the cross-border profile.",
+                )
+
+
+def _check_cross_border_charges(msg, now, profile):
+    for fld in _all_charge_bearers(msg):
+        if fld.value == "SLEV":
+            yield _finding(
+                "MXV046", fld.location,
+                "ChrgBr SLEV under the cross-border profile; SLEV is a "
+                "SEPA convention — use DEBT, CRED or SHAR.",
+            )
+
 
 
 RULE_CHECKS: dict[str, Check] = {
@@ -650,12 +1322,105 @@ RULE_CHECKS: dict[str, Check] = {
     "MXV022": _check_uetr,
     "MXV023": _check_remittance,
     "MXV024": _check_end_to_end_present,
+    "MXV025": _check_status_code,
+    "MXV026": _check_rejection_reason,
+    "MXV027": _check_original_reference,
+    "MXV028": _check_original_end_to_end,
+    "MXV029": _check_fi_agent_bics,
+    "MXV030": _check_cover_underlying,
+    "MXV031": _check_account_identification,
+    "MXV032": _check_statement_id,
+    "MXV033": _check_balance_type,
+    "MXV034": _check_credit_debit,
+    "MXV035": _check_entry_amount,
+    "MXV036": _check_booking_date,
+    "MXV037": _check_balance_equation,
+    "MXV038": _check_entry_count,
+    "MXV039": _check_sepa_currency,
+    "MXV040": _check_sepa_charges,
+    "MXV041": _check_sepa_accounts,
+    "MXV042": _check_sepa_service_level,
+    "MXV043": _check_instant_instrument,
+    "MXV044": _check_cross_border_uetr,
+    "MXV045": _check_cross_border_agents,
+    "MXV046": _check_cross_border_charges,
 }
+
+
+# --------------------------------------------------------------------------
+# Scheme profiles
+# --------------------------------------------------------------------------
+
+def detect_profile(msg: Message) -> str:
+    """Auto-detect the scheme profile from message signals.
+
+    Heuristics (documented in docs/message-map.md; an explicit
+    --profile always overrides):
+
+    1. LclInstrm/Cd or SvcLvl/Cd = INST  -> sepa-instant
+       (checked first: SCT Inst messages often also carry SvcLvl SEPA)
+    2. SvcLvl/Cd = SEPA                  -> sepa
+    3. pacs.008 with a UETR and (a non-EUR amount or DEBT/SHAR/CRED
+       charges)                          -> cross-border
+    4. otherwise                         -> generic
+    """
+    declared = [f.value for f in msg.local_instruments + msg.service_levels]
+    if "INST" in declared:
+        return "sepa-instant"
+    if "SEPA" in [f.value for f in msg.service_levels]:
+        return "sepa"
+    if msg.family == "pacs.008" and any(
+        tx.uetr is not None and tx.uetr.value for tx in msg.transactions
+    ):
+        non_eur = any(
+            tx.amount.currency not in (None, "EUR") for tx in msg.transactions
+        )
+        xb_charges = any(
+            f.value in ("DEBT", "SHAR", "CRED") for f in _all_charge_bearers(msg)
+        )
+        if non_eur or xb_charges:
+            return "cross-border"
+    return "generic"
+
+
+def _rule_applies(applies_to: str, family: str, profile: str) -> bool:
+    """Applicability: "all", family comma-list, or profile overlay.
+
+    Profile overlays look like "profile:sepa,sepa-instant
+    (pain.001,pacs.008)": the rule runs only under those profiles and
+    only for those families.
+    """
+    if applies_to == "all":
+        return True
+    if applies_to.startswith("profile:"):
+        profiles_part, _, families_part = applies_to[len("profile:"):].partition(" ")
+        profiles = [p.strip() for p in profiles_part.split(",")]
+        families = [
+            f.strip() for f in families_part.strip("()").split(",") if f.strip()
+        ]
+        return profile in profiles and (not families or family in families)
+    return family in [f.strip() for f in applies_to.split(",")]
 
 
 # --------------------------------------------------------------------------
 # Entry point
 # --------------------------------------------------------------------------
+
+_EXTRACTORS = {
+    "pain.001.001.09": lambda ex, body: _extract_pain001(ex, body),
+    "pacs.008.001.08": lambda ex, body: _extract_pacs008(ex, body),
+    "pacs.002.001.10": lambda ex, body: _extract_status_report(
+        ex, body, "pacs.002.001.10", "pacs.002", "FIToFIPmtStsRpt"),
+    "pain.002.001.10": lambda ex, body: _extract_status_report(
+        ex, body, "pain.002.001.10", "pain.002", "CstmrPmtStsRpt"),
+    "pacs.009.001.08": lambda ex, body: _extract_pacs009(ex, body),
+    "camt.053.001.08": lambda ex, body: _extract_camt(
+        ex, body, "camt.053.001.08", "camt.053", "BkToCstmrStmt", "Stmt"),
+    "camt.054.001.08": lambda ex, body: _extract_camt(
+        ex, body, "camt.054.001.08", "camt.054", "BkToCstmrDbtCdtNtfctn",
+        "Ntfctn"),
+}
+
 
 def validate_bytes(
     data: bytes,
@@ -663,26 +1428,35 @@ def validate_bytes(
     *,
     now: datetime | None = None,
     max_bytes: int = MAX_MESSAGE_BYTES,
+    profile: str = "auto",
 ) -> ValidationResult:
     """Validate one message.  Never raises for bad *input*.
 
-    Raises ValueError only if ``data`` exceeds ``max_bytes`` — that is
-    an operational limit the caller (CLI) reports as a usage/IO error,
-    not a property of the payment message itself.
+    ``profile`` is "auto" (detect from message signals) or one of
+    PROFILES to force a scheme rulebook.  Raises ValueError only for
+    the size limit or an unknown profile — operational/programmer
+    errors the CLI reports as usage errors, not message findings.
     """
     if len(data) > max_bytes:
         raise ValueError(
             f"input is {len(data)} bytes; limit is {max_bytes} bytes"
         )
+    if profile != "auto" and profile not in PROFILES:
+        raise ValueError(
+            f"unknown profile {profile!r}; choose auto or one of {PROFILES}"
+        )
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
+    profile_source = "auto" if profile == "auto" else "explicit"
 
     # Security guard before any XML parsing (MXV002).
     if _DOCTYPE_RE.search(data):
         return ValidationResult(
             source, None,
             [_finding("MXV002", "/", "DOCTYPE/ENTITY declarations are not allowed.")],
+            profile="generic" if profile == "auto" else profile,
+            profile_source=profile_source,
         )
 
     try:
@@ -691,6 +1465,8 @@ def validate_bytes(
         return ValidationResult(
             source, None,
             [_finding("MXV001", "/", f"XML is not well-formed: {exc}")],
+            profile="generic" if profile == "auto" else profile,
+            profile_source=profile_source,
         )
 
     namespace = root.tag[1:].partition("}")[0] if root.tag.startswith("{") else ""
@@ -704,6 +1480,8 @@ def validate_bytes(
                 f"Unsupported message namespace {found!r}. Supported: "
                 + ", ".join(sorted(SUPPORTED_MESSAGES)),
             )],
+            profile="generic" if profile == "auto" else profile,
+            profile_source=profile_source,
         )
 
     message_type, body_name = supported
@@ -716,22 +1494,26 @@ def validate_bytes(
                 "MXV003", "/Document",
                 f"Expected /Document/{body_name} for {message_type}.",
             )],
+            profile="generic" if profile == "auto" else profile,
+            profile_source=profile_source,
         )
 
-    if message_type.startswith("pain.001"):
-        message = _extract_pain001(extractor, body)
-    else:
-        message = _extract_pacs008(extractor, body)
+    message = _EXTRACTORS[message_type](extractor, body)
+    applied_profile = detect_profile(message) if profile == "auto" else profile
 
     findings: list[Finding] = []
     for rule_id in sorted(RULE_CHECKS):
         rule = RULES_BY_ID[rule_id]
-        if rule.applies_to not in ("all", message.family):
+        if not _rule_applies(rule.applies_to, message.family, applied_profile):
             continue
-        findings.extend(RULE_CHECKS[rule_id](message, now))
+        findings.extend(RULE_CHECKS[rule_id](message, now, applied_profile))
     # Stable, readable order: errors first, then warnings, each by rule ID.
     findings.sort(key=lambda f: (f.severity.value != "error", f.rule_id, f.location))
-    return ValidationResult(source, message_type, findings)
+    return ValidationResult(
+        source, message_type, findings,
+        profile=applied_profile, profile_source=profile_source,
+        variant=message.variant,
+    )
 
 
 def validate_text(

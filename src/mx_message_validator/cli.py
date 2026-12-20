@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 
 from .models import Severity, ValidationResult
+from .reference import PROFILE_CHOICES
 from .validator import MAX_MESSAGE_BYTES, validate_bytes
 
 logger = logging.getLogger("mx_message_validator")
@@ -55,6 +56,13 @@ def _render_text(results: list[ValidationResult]) -> str:
         status = "VALID" if result.valid else "INVALID"
         type_label = result.message_type or "unrecognised message"
         lines.append(f"{result.source}: {status} ({type_label})")
+        profile_note = (
+            "auto-detected" if result.profile_source == "auto" else "explicit"
+        )
+        variant_note = f", variant: {result.variant}" if result.variant else ""
+        lines.append(
+            f"  Profile: {result.profile} ({profile_note}){variant_note}"
+        )
         for severity in (Severity.ERROR, Severity.WARNING):
             group = [f for f in result.findings if f.severity is severity]
             if not group:
@@ -77,12 +85,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mx-message-validator",
         description=(
-            "Validate ISO 20022 (MX) payment messages "
-            "(pain.001.001.09, pacs.008.001.08) against a documented "
-            "business-rule catalogue."
+            "MXscope: validate ISO 20022 (MX) messages — pain.001, "
+            "pain.002, pacs.002, pacs.008, pacs.009 (incl. COV), "
+            "camt.053, camt.054 — against a documented business-rule "
+            "catalogue with scheme profiles (generic / SEPA / SEPA "
+            "Instant / cross-border)."
         ),
     )
     parser.add_argument("files", nargs="+", help="XML message file(s) to validate")
+    parser.add_argument(
+        "--profile", choices=PROFILE_CHOICES, default="auto",
+        help="scheme rulebook to apply (default: auto-detect from "
+             "message signals; see docs/message-map.md)",
+    )
     parser.add_argument(
         "--format", choices=("text", "json"), default="text",
         help="output format (default: text)",
@@ -113,7 +128,10 @@ def main(argv: list[str] | None = None) -> int:
             io_error = True
             continue
         try:
-            result = validate_bytes(data, source=name, max_bytes=args.max_bytes)
+            result = validate_bytes(
+                data, source=name, max_bytes=args.max_bytes,
+                profile=args.profile,
+            )
         except ValueError as exc:
             print(f"error: {name}: {exc}", file=sys.stderr)
             io_error = True
@@ -123,6 +141,9 @@ def main(argv: list[str] | None = None) -> int:
             extra={"fields": {
                 "file": name,
                 "message_type": result.message_type,
+                "profile": result.profile,
+                "profile_source": result.profile_source,
+                "variant": result.variant,
                 "valid": result.valid,
                 "errors": result.error_count,
                 "warnings": result.warning_count,

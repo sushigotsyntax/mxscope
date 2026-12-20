@@ -31,16 +31,75 @@ IBAN_LENGTHS: dict[str, int] = {
 # ISO 20022 ChargeBearerType1Code enumeration.
 CHARGE_BEARERS: frozenset[str] = frozenset({"DEBT", "CRED", "SHAR", "SLEV"})
 
+# Transaction/group status codes (ExternalPaymentTransactionStatus /
+# group status subset) recognised by MXV025.  Documented subset: the
+# codes a status report in the SEPA / SWIFT gpi world actually carries.
+# Unknown codes are errors here (unlike currencies) because a receiver
+# cannot act on a status it does not recognise.
+STATUS_CODES: frozenset[str] = frozenset({
+    "ACCP",  # accepted customer profile check
+    "ACSC",  # accepted settlement completed (credited)
+    "ACSP",  # accepted settlement in process
+    "ACTC",  # accepted technical validation
+    "PART",  # partially accepted (group / payment-information level)
+    "PDNG",  # pending
+    "RCVD",  # received
+    "RJCT",  # rejected (must carry a reason, MXV026)
+})
+
+# camt balance type codes (BalanceType12Code subset) recognised by
+# MXV033.  OPBD/CLBD are the pair the accounting equation (MXV037) uses.
+BALANCE_TYPES: frozenset[str] = frozenset({
+    "OPBD",  # opening booked
+    "CLBD",  # closing booked
+    "ITBD",  # interim booked
+    "ITAV",  # interim available
+    "CLAV",  # closing available
+    "FWAV",  # forward available
+    "PRCD",  # previously closed booked
+    "XPCD",  # expected
+})
+
+# Credit/debit indicator enumeration (camt entries and balances).
+CREDIT_DEBIT_INDICATORS: frozenset[str] = frozenset({"CRDT", "DBIT"})
+
+# Scheme profiles: the same message definition under different
+# rulebooks (see docs/message-map.md and ADR 0004).  "auto" is a
+# detection request, not a profile; the applied profile is always one
+# of PROFILES.
+PROFILES: tuple[str, ...] = ("generic", "sepa", "sepa-instant", "cross-border")
+PROFILE_CHOICES: tuple[str, ...] = ("auto",) + PROFILES
+
 # Supported message definitions: namespace -> (message type, root child).
-# Exactly one version per message type in v1; anything else is reported
-# by MXV003 rather than silently half-validated.  See docs/adr/0001.
+# Exactly one version per message type; anything else is reported by
+# MXV003 rather than silently half-validated.  See docs/adr/0001.
 SUPPORTED_MESSAGES: dict[str, tuple[str, str]] = {
     "urn:iso:std:iso:20022:tech:xsd:pain.001.001.09": (
         "pain.001.001.09",
         "CstmrCdtTrfInitn",
     ),
+    "urn:iso:std:iso:20022:tech:xsd:pain.002.001.10": (
+        "pain.002.001.10",
+        "CstmrPmtStsRpt",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:pacs.002.001.10": (
+        "pacs.002.001.10",
+        "FIToFIPmtStsRpt",
+    ),
     "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08": (
         "pacs.008.001.08",
         "FIToFICstmrCdtTrf",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:pacs.009.001.08": (
+        "pacs.009.001.08",
+        "FIToFIFinInstnCdtTrf",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:camt.053.001.08": (
+        "camt.053.001.08",
+        "BkToCstmrStmt",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:camt.054.001.08": (
+        "camt.054.001.08",
+        "BkToCstmrDbtCdtNtfctn",
     ),
 }
