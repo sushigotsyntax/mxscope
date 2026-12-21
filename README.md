@@ -299,3 +299,5 @@ produce their documented exit codes.
 ## Licence
 
 MIT — see [LICENSE](LICENSE).
+
+The MXscope name, logo and artwork in `assets/` are © 2026 Manvi Singh, all rights reserved; the MIT licence covers the code, not the marks.
