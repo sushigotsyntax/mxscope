@@ -298,4 +298,4 @@ produce their documented exit codes.
 
 ## Licence
 
-Private repository; no licence file. All rights reserved.
+MIT — see [LICENSE](LICENSE).
