@@ -1,9 +1,11 @@
 # MXscope — ISO 20022 message validator
 
 MXscope is a business-rule validator for ISO 20022 (MX) messages across
-the payment lifecycle — initiation (`pain.001`), interbank settlement
-(`pacs.008`), cover payments (`pacs.009` COV), status reports
-(`pain.002`/`pacs.002`) and account reporting (`camt.053`/`camt.054`) —
+the payment lifecycle — initiation (`pain.001` credit transfer,
+`pain.008` direct debit), interbank settlement (`pacs.008`), cover
+payments (`pacs.009` COV), status reports and requests
+(`pain.002`/`pacs.002`/`pacs.028`), payment returns (`pacs.004`) and
+account reporting (`camt.052`/`camt.053`/`camt.054`) —
 written in dependency-free Python. Because the same message definition
 carries different rulebooks under different schemes, validation runs
 under a **scheme profile** (`generic`, `sepa`, `sepa-instant`,
@@ -45,6 +47,10 @@ replacement for official validation:
 | FIToFIPaymentStatusReport | `pacs.002.001.10` | Interbank payment status |
 | FIToFICustomerCreditTransfer | `pacs.008.001.08` | Interbank leg of a customer payment |
 | FIToFIFinInstnCdtTrf | `pacs.009.001.08` | FI transfer; COV variant covers a customer payment |
+| CustomerDirectDebitInitiation | `pain.008.001.08` | Creditor collects under a mandate |
+| PaymentReturn | `pacs.004.001.10` | Settled payment returned with reason |
+| FIToFIPaymentStatusRequest | `pacs.028.001.03` | Asking after a payment (answer: pacs.002) |
+| BankToCustomerAccountReport | `camt.052.001.08` | Intraday interim report |
 | BankToCustomerStatement | `camt.053.001.08` | Account statement (balances + entries, reconciled) |
 | BankToCustomerDebitCreditNotification | `camt.054.001.08` | Intraday debit/credit advice |
 
@@ -74,7 +80,7 @@ Nov 2026, then deferred). So every verdict states what it was
 validated against, and every rule names its source rulebook:
 
 ```text
-  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
 ```
 
 Versions in force, the address timeline, and how a new standards
@@ -99,34 +105,50 @@ mxscope samples/valid-pain001.xml
 Valid messages — exit code `0`:
 
 ```bash
-$ PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml
+$ PYTHONPATH=src python -m mx_message_validator samples/valid-pain001.xml samples/valid-pacs008.xml samples/valid-pacs002.xml samples/valid-pain002.xml samples/valid-pacs009-cov.xml samples/valid-camt053.xml samples/valid-camt054.xml samples/valid-pacs004.xml samples/valid-pain008.xml samples/valid-pacs028.xml samples/valid-camt052.xml
 samples/valid-pain001.xml: VALID (pain.001.001.09)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs008.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
-  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs002.xml: VALID (pacs.002.001.10)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 pacs.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pain002.xml: VALID (pain.002.001.10)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 pain.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pain.002.001.10 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-pacs009-cov.xml: VALID (pacs.009.001.08)
   Profile: generic (auto-detected), variant: COV
-  Validated against: ISO 20022 pacs.009.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.009.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-camt053.xml: VALID (camt.053.001.08)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 camt.053.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 camt.053.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/valid-camt054.xml: VALID (camt.054.001.08)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 camt.054.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 camt.054.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
+  Summary: 0 error(s), 0 warning(s)
+samples/valid-pacs004.xml: VALID (pacs.004.001.10)
+  Profile: cross-border (auto-detected)
+  Validated against: ISO 20022 pacs.004.001.10 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
+  Summary: 0 error(s), 0 warning(s)
+samples/valid-pain008.xml: VALID (pain.008.001.08)
+  Profile: sepa (auto-detected)
+  Validated against: ISO 20022 pain.008.001.08 · EPC 2025 SCT / SDD Core Rulebooks v1.2 · EPC address guidance EPC153-22 v2.2 · MXscope rules v0.4.0
+  Summary: 0 error(s), 0 warning(s)
+samples/valid-pacs028.xml: VALID (pacs.028.001.03)
+  Profile: generic (auto-detected)
+  Validated against: ISO 20022 pacs.028.001.03 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
+  Summary: 0 error(s), 0 warning(s)
+samples/valid-camt052.xml: VALID (camt.052.001.08)
+  Profile: generic (auto-detected)
+  Validated against: ISO 20022 camt.052.001.08 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 ```
 
@@ -140,7 +162,7 @@ Each invalid sample demonstrates exactly one rule — exit code `1`:
 $ PYTHONPATH=src python -m mx_message_validator samples/invalid-iban-checksum.xml
 samples/invalid-iban-checksum.xml: INVALID (pain.001.001.09)
   Profile: generic (auto-detected)
-  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pain.001.001.09 · no scheme rulebook (generic profile) · MXscope rules v0.4.0
   ERRORS (1):
     [MXV016] /Document/CstmrCdtTrfInitn/PmtInf/CdtTrfTxInf[1]/CdtrAcct/Id/IBAN
       IBAN 'NL91ABNA0417164301' fails the mod-97 checksum.
@@ -152,8 +174,12 @@ The other invalid samples trigger `MXV008` (CtrlSum mismatch),
 `MXV014` (missing creditor name), `MXV021` (duplicate EndToEndId),
 `MXV026` (RJCT status without a reason code), `MXV030` (cover payment
 missing the underlying creditor), `MXV037` (statement balances do not
-reconcile: OPBD + entries ≠ CLBD) and `MXV039` (SEPA profile, non-EUR
-currency — auto-detected from `SvcLvl` = SEPA).
+reconcile: OPBD + entries ≠ CLBD), `MXV039` (SEPA profile, non-EUR
+currency — auto-detected from `SvcLvl` = SEPA), `MXV055` (payment
+return without a reason code), `MXV059` (direct debit without a
+mandate reference) and `MXV064` (status request naming no
+transaction). `warning-interim-final-balance.xml` shows `MXV065`:
+valid-with-warning, final balances in an interim camt.052.
 
 Same message, different rulebook — the pacs.008 sample is valid
 cross-border (above) and invalid as SEPA:
@@ -162,7 +188,7 @@ cross-border (above) and invalid as SEPA:
 $ PYTHONPATH=src python -m mx_message_validator --profile sepa samples/valid-pacs008.xml
 samples/valid-pacs008.xml: INVALID (pacs.008.001.08)
   Profile: sepa (explicit)
-  Validated against: ISO 20022 pacs.008.001.08 · EPC 2025 SCT Rulebook v1.2 · EPC address guidance EPC153-22 v2.2 · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · EPC 2025 SCT / SDD Core Rulebooks v1.2 · EPC address guidance EPC153-22 v2.2 · MXscope rules v0.4.0
   ERRORS (1):
     [MXV040 · epc-sct-2025-v1.2] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/ChrgBr
       ChrgBr SHAR under the sepa profile; SEPA charges must be SLEV.
@@ -182,11 +208,11 @@ valid-with-warning under scheme profiles while removal is deferred:
 $ PYTHONPATH=src python -m mx_message_validator samples/valid-pacs008-hybrid-address.xml samples/warning-unstructured-address.xml
 samples/valid-pacs008-hybrid-address.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
-  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 samples/warning-unstructured-address.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
-  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
   WARNINGS (1):
     [MXV050 · epc-address-guidance] /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/Cdtr/PstlAdr
       Fully unstructured postal address under the cross-border profile. Still accepted — the Nov 2026 removal was deferred with no new date — but migrate to hybrid or structured.
@@ -237,7 +263,7 @@ are deterministically testable, and `profile=` forces a scheme rulebook
 
 ## Rules
 
-53 rules, `MXV001`–`MXV053`, each with a stable ID, severity, source rulebook,
+65 rules, `MXV001`–`MXV065`, each with a stable ID, severity, source rulebook,
 description and remediation text. Full catalogue:
 [docs/rules.md](docs/rules.md). A test asserts the catalogue in code,
 the check functions and that document never drift apart.
@@ -255,7 +281,7 @@ CLI / library caller
                                      (pain/pacs/camt families)
                                              │
                                              ▼
-                                   rule checks (MXV004–MXV053)
+                                   rule checks (MXV004–MXV065)
                                    + scheme profile overlay
                                              │
                                              ▼
@@ -287,9 +313,9 @@ produce their documented exit codes.
 2. **Deeper scheme rulebooks**: SEPA character set / amount limits,
    SCT Inst timeout and recall flows, gpi tracker status codes —
    as further profile rules, not new catalogues.
-3. **More message types**: `pacs.004` payment returns, `pacs.028`
-   status requests, `camt.052` intraday reports; additional versions
-   per type.
+3. **More message types**: `camt.056`/`camt.029` cancellation and
+   resolution, `head.001` business application header; additional
+   versions per type (e.g. EPC `pacs.004.001.09`).
 4. **MT-to-MX mapping integration**: validate the MX output of a
    future MT103 → pacs.008 mapper with this catalogue as the
    acceptance test.

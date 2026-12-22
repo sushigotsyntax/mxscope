@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample data. IBAN is a published example.
+     Intraday report: interim balances, entries so far today. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08">
+  <BkToCstmrAcctRpt>
+    <GrpHdr>
+      <MsgId>RPT-2026-0001</MsgId>
+      <CreDtTm>2026-12-21T13:00:00+01:00</CreDtTm>
+    </GrpHdr>
+    <Rpt>
+      <Id>RPT-2026-12-21-1300</Id>
+      <Acct><Id><IBAN>DE89370400440532013000</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>ITBD</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1250.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2026-12-21T13:00:00+01:00</DtTm></Dt>
+      </Bal>
+      <Bal>
+        <Tp><CdOrPrtry><Cd>ITAV</Cd></CdOrPrtry></Tp>
+        <Amt Ccy="EUR">1250.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Dt><DtTm>2026-12-21T13:00:00+01:00</DtTm></Dt>
+      </Bal>
+      <TxsSummry><TtlNtries><NbOfNtries>1</NbOfNtries></TtlNtries></TxsSummry>
+      <Ntry>
+        <Amt Ccy="EUR">100.25</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2026-12-21</Dt></BookgDt>
+        <AcctSvcrRef>REF-CR-002</AcctSvcrRef>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>

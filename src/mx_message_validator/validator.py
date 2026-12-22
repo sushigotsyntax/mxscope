@@ -26,6 +26,7 @@ from .reference import (
     CREDIT_DEBIT_INDICATORS,
     CURRENCY_EXPONENTS,
     PROFILES,
+    SEQUENCE_TYPES,
     STATUS_CODES,
     SUPPORTED_MESSAGES,
 )
@@ -80,6 +81,16 @@ class Transaction:
     instd_agent_bic: Field | None = None
     underlying_debtor_name: Field | None = None
     underlying_creditor_name: Field | None = None
+    # pacs.004 / pacs.028 original references
+    original_msg_id: Field | None = None
+    original_msg_name: Field | None = None
+    original_end_to_end_id: Field | None = None
+    original_tx_id: Field | None = None
+    return_reason: Field | None = None
+    original_amount: Field | None = None
+    # pain.008 mandate
+    mandate_id: Field | None = None
+    mandate_date: Field | None = None
 
 
 @dataclass
@@ -177,6 +188,11 @@ class Message:
     # camt statements/notifications
     statements: list[Statement] = field(default_factory=list)
     variant: str | None = None  # pacs.009: "COV" | "core"
+    # pain.008 payment-information level
+    payment_methods: list[Field] = field(default_factory=list)
+    sequence_types: list[Field] = field(default_factory=list)
+    collection_dates: list[Field] = field(default_factory=list)
+    creditor_scheme_ids: list[Field] = field(default_factory=list)
     addresses: list[PostalAddress] = field(default_factory=list)
 
 
@@ -667,6 +683,200 @@ def _extract_camt(
     )
 
 
+
+def _extract_pacs004(ex: _Extractor, body: ET.Element) -> Message:
+    """pacs.004 payment return: undoing a settled payment, with reason."""
+    base = "/Document/PmtRtr"
+    grp = ex.find(body, "m:GrpHdr")
+    grp = grp if grp is not None else body
+    transactions: list[Transaction] = []
+    extra_amounts: list[Field] = []
+    service_levels: list[Field] = []
+    for tx in ex.findall(body, "m:TxInf"):
+        tx_base = f"{base}/TxInf"
+        service_levels += ex.fields(
+            tx, "m:OrgnlTxRef/m:PmtTpInf/m:SvcLvl/m:Cd",
+            f"{tx_base}/OrgnlTxRef/PmtTpInf/SvcLvl/Cd")
+        uetr = ex.field(tx, "m:OrgnlUETR", f"{tx_base}/OrgnlUETR")
+        original_amount = ex.amount_field(
+            tx, "m:OrgnlIntrBkSttlmAmt", f"{tx_base}/OrgnlIntrBkSttlmAmt")
+        if original_amount.value is not None:
+            extra_amounts.append(original_amount)
+        debtor_acct = ex.account_id(
+            tx, "m:OrgnlTxRef/m:DbtrAcct", f"{tx_base}/OrgnlTxRef/DbtrAcct")
+        creditor_acct = ex.account_id(
+            tx, "m:OrgnlTxRef/m:CdtrAcct", f"{tx_base}/OrgnlTxRef/CdtrAcct")
+        transactions.append(Transaction(
+            end_to_end_id=ex.field(
+                tx, "m:RtrId", f"{tx_base}/RtrId"),
+            amount=ex.amount_field(
+                tx, "m:RtrdIntrBkSttlmAmt", f"{tx_base}/RtrdIntrBkSttlmAmt"),
+            debtor_name=_empty_field(f"{tx_base}/OrgnlTxRef/Dbtr/Nm"),
+            creditor_name=_empty_field(f"{tx_base}/OrgnlTxRef/Cdtr/Nm"),
+            ibans=ex.fields(tx, "m:OrgnlTxRef/m:DbtrAcct/m:Id/m:IBAN",
+                            f"{tx_base}/OrgnlTxRef/DbtrAcct/Id/IBAN")
+            + ex.fields(tx, "m:OrgnlTxRef/m:CdtrAcct/m:Id/m:IBAN",
+                        f"{tx_base}/OrgnlTxRef/CdtrAcct/Id/IBAN"),
+            bics=ex.fields(tx, "m:InstgAgt/m:FinInstnId/m:BICFI",
+                           f"{tx_base}/InstgAgt")
+            + ex.fields(tx, "m:InstdAgt/m:FinInstnId/m:BICFI",
+                        f"{tx_base}/InstdAgt"),
+            charge_bearers=ex.fields(tx, "m:ChrgBr", f"{tx_base}/ChrgBr"),
+            remittance=ex.fields(
+                tx, "m:RtrRsnInf/m:AddtlInf", f"{tx_base}/RtrRsnInf/AddtlInf"),
+            uetr=uetr if uetr.value is not None else None,
+            account_ids=[
+                (debtor_acct[0] or "none", debtor_acct[1]),
+                (creditor_acct[0] or "none", creditor_acct[1]),
+            ],
+            original_msg_id=ex.field(
+                tx, "m:OrgnlGrpInf/m:OrgnlMsgId",
+                f"{tx_base}/OrgnlGrpInf/OrgnlMsgId"),
+            original_msg_name=ex.field(
+                tx, "m:OrgnlGrpInf/m:OrgnlMsgNmId",
+                f"{tx_base}/OrgnlGrpInf/OrgnlMsgNmId"),
+            original_end_to_end_id=ex.field(
+                tx, "m:OrgnlEndToEndId", f"{tx_base}/OrgnlEndToEndId"),
+            original_tx_id=ex.field(
+                tx, "m:OrgnlTxId", f"{tx_base}/OrgnlTxId"),
+            return_reason=ex.field(
+                tx, "m:RtrRsnInf/m:Rsn/m:Cd", f"{tx_base}/RtrRsnInf/Rsn/Cd"),
+            original_amount=original_amount,
+        ))
+    ctrl = ex.field(grp, "m:CtrlSum", f"{base}/GrpHdr/CtrlSum")
+    msg_id, creation = _header(ex, body, base)
+    return Message(
+        message_type="pacs.004.001.10", family="pacs.004", msg_id=msg_id,
+        creation=creation,
+        nb_of_txs=ex.field(grp, "m:NbOfTxs", f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=ctrl if ctrl.value is not None else None,
+        transactions=transactions, extra_amounts=extra_amounts,
+        service_levels=service_levels,
+    )
+
+
+def _extract_pain008(ex: _Extractor, body: ET.Element) -> Message:
+    """pain.008 direct debit initiation: creditor collects under mandate."""
+    base = "/Document/CstmrDrctDbtInitn"
+    grp = ex.find(body, "m:GrpHdr")
+    grp = grp if grp is not None else body
+    transactions: list[Transaction] = []
+    payment_methods: list[Field] = []
+    sequence_types: list[Field] = []
+    collection_dates: list[Field] = []
+    scheme_ids: list[Field] = []
+    extra_chrg: list[Field] = []
+    extra_bics: list[Field] = []
+    service_levels: list[Field] = []
+    local_instruments: list[Field] = []
+    for pmt_inf in ex.findall(body, "m:PmtInf"):
+        pi = f"{base}/PmtInf"
+        payment_methods.append(ex.field(pmt_inf, "m:PmtMtd", f"{pi}/PmtMtd"))
+        sequence_types.append(ex.field(
+            pmt_inf, "m:PmtTpInf/m:SeqTp", f"{pi}/PmtTpInf/SeqTp"))
+        service_levels += ex.fields(
+            pmt_inf, "m:PmtTpInf/m:SvcLvl/m:Cd", f"{pi}/PmtTpInf/SvcLvl/Cd")
+        local_instruments += ex.fields(
+            pmt_inf, "m:PmtTpInf/m:LclInstrm/m:Cd",
+            f"{pi}/PmtTpInf/LclInstrm/Cd")
+        collection_dates.append(ex.field(
+            pmt_inf, "m:ReqdColltnDt", f"{pi}/ReqdColltnDt"))
+        extra_chrg += ex.fields(pmt_inf, "m:ChrgBr", f"{pi}/ChrgBr")
+        extra_bics += ex.fields(
+            pmt_inf, "m:CdtrAgt/m:FinInstnId/m:BICFI", f"{pi}/CdtrAgt")
+        scheme_id = ex.field(
+            pmt_inf, "m:CdtrSchmeId/m:Id/m:PrvtId/m:Othr/m:Id",
+            f"{pi}/CdtrSchmeId/Id/PrvtId/Othr/Id")
+        if scheme_id.value is None:
+            scheme_id = ex.field(
+                pmt_inf, "m:CdtrSchmeId/m:Id/m:OrgId/m:Othr/m:Id",
+                f"{pi}/CdtrSchmeId/Id/PrvtId/Othr/Id")
+        scheme_ids.append(scheme_id)
+        creditor_name = ex.field(pmt_inf, "m:Cdtr/m:Nm", f"{pi}/Cdtr/Nm")
+        creditor_iban = ex.fields(
+            pmt_inf, "m:CdtrAcct/m:Id/m:IBAN", f"{pi}/CdtrAcct/Id/IBAN")
+        creditor_acct = ex.account_id(pmt_inf, "m:CdtrAcct", f"{pi}/CdtrAcct")
+        for tx in ex.findall(pmt_inf, "m:DrctDbtTxInf"):
+            tx_base = f"{pi}/DrctDbtTxInf"
+            debtor_acct = ex.account_id(tx, "m:DbtrAcct", f"{tx_base}/DbtrAcct")
+            transactions.append(Transaction(
+                end_to_end_id=ex.field(
+                    tx, "m:PmtId/m:EndToEndId", f"{tx_base}/PmtId/EndToEndId"),
+                amount=ex.amount_field(
+                    tx, "m:InstdAmt", f"{tx_base}/InstdAmt"),
+                debtor_name=ex.field(tx, "m:Dbtr/m:Nm", f"{tx_base}/Dbtr/Nm"),
+                creditor_name=creditor_name,
+                ibans=creditor_iban + ex.fields(
+                    tx, "m:DbtrAcct/m:Id/m:IBAN", f"{tx_base}/DbtrAcct/Id/IBAN"),
+                bics=ex.fields(tx, "m:DbtrAgt/m:FinInstnId/m:BICFI",
+                               f"{tx_base}/DbtrAgt"),
+                remittance=ex.fields(
+                    tx, "m:RmtInf/m:Ustrd", f"{tx_base}/RmtInf/Ustrd"),
+                account_ids=[
+                    (debtor_acct[0] or "none", debtor_acct[1]),
+                    (creditor_acct[0] or "none", creditor_acct[1]),
+                ],
+                mandate_id=ex.field(
+                    tx, "m:DrctDbtTx/m:MndtRltdInf/m:MndtId",
+                    f"{tx_base}/DrctDbtTx/MndtRltdInf/MndtId"),
+                mandate_date=ex.field(
+                    tx, "m:DrctDbtTx/m:MndtRltdInf/m:DtOfSgntr",
+                    f"{tx_base}/DrctDbtTx/MndtRltdInf/DtOfSgntr"),
+            ))
+    ctrl = ex.field(grp, "m:CtrlSum", f"{base}/GrpHdr/CtrlSum")
+    msg_id, creation = _header(ex, body, base)
+    return Message(
+        message_type="pain.008.001.08", family="pain.008", msg_id=msg_id,
+        creation=creation,
+        nb_of_txs=ex.field(grp, "m:NbOfTxs", f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=ctrl if ctrl.value is not None else None,
+        transactions=transactions, extra_charge_bearers=extra_chrg,
+        extra_bics=extra_bics, service_levels=service_levels,
+        local_instruments=local_instruments,
+        payment_methods=payment_methods, sequence_types=sequence_types,
+        collection_dates=collection_dates, creditor_scheme_ids=scheme_ids,
+    )
+
+
+def _extract_pacs028(ex: _Extractor, body: ET.Element) -> Message:
+    """pacs.028 status request: asking, not reporting (answer is pacs.002)."""
+    base = "/Document/FIToFIPmtStsReq"
+    transactions: list[Transaction] = []
+    extra_amounts: list[Field] = []
+    for tx in ex.findall(body, "m:TxInf"):
+        tx_base = f"{base}/TxInf"
+        uetr = ex.field(tx, "m:OrgnlUETR", f"{tx_base}/OrgnlUETR")
+        original_amount = ex.amount_field(
+            tx, "m:OrgnlIntrBkSttlmAmt", f"{tx_base}/OrgnlIntrBkSttlmAmt")
+        if original_amount.value is not None:
+            extra_amounts.append(original_amount)
+        transactions.append(Transaction(
+            end_to_end_id=_empty_field(f"{tx_base}/OrgnlEndToEndId"),
+            amount=Field(None, f"{tx_base}/OrgnlIntrBkSttlmAmt"),
+            debtor_name=_empty_field(f"{tx_base}/Dbtr/Nm"),
+            creditor_name=_empty_field(f"{tx_base}/Cdtr/Nm"),
+            uetr=uetr if uetr.value is not None else None,
+            original_msg_id=ex.field(
+                tx, "m:OrgnlGrpInf/m:OrgnlMsgId",
+                f"{tx_base}/OrgnlGrpInf/OrgnlMsgId"),
+            original_msg_name=ex.field(
+                tx, "m:OrgnlGrpInf/m:OrgnlMsgNmId",
+                f"{tx_base}/OrgnlGrpInf/OrgnlMsgNmId"),
+            original_end_to_end_id=ex.field(
+                tx, "m:OrgnlEndToEndId", f"{tx_base}/OrgnlEndToEndId"),
+            original_tx_id=ex.field(
+                tx, "m:OrgnlTxId", f"{tx_base}/OrgnlTxId"),
+            original_amount=original_amount,
+        ))
+    msg_id, creation = _header(ex, body, base)
+    return Message(
+        message_type="pacs.028.001.03", family="pacs.028", msg_id=msg_id,
+        creation=creation, nb_of_txs=_empty_field(f"{base}/GrpHdr/NbOfTxs"),
+        ctrl_sum=None, transactions=transactions,
+        extra_amounts=extra_amounts,
+    )
+
+
 # --------------------------------------------------------------------------
 # Parsing helpers
 # --------------------------------------------------------------------------
@@ -786,6 +996,8 @@ def _check_ctrl_sum(msg: Message, now: datetime, profile: str) -> Iterator[Findi
 
 
 def _check_amount_positive(msg: Message, now: datetime, profile: str) -> Iterator[Finding]:
+    if msg.family == "pacs.028":
+        return  # a status request carries no amount of its own
     for tx in msg.transactions:
         amount = parse_amount(tx.amount.value)
         if tx.amount.value is None:
@@ -803,8 +1015,9 @@ def _check_amount_positive(msg: Message, now: datetime, profile: str) -> Iterato
 
 
 def _all_amounts(msg: Message) -> Iterator[Field]:
-    for tx in msg.transactions:
-        yield tx.amount
+    if msg.family != "pacs.028":  # status request: no amount of its own
+        for tx in msg.transactions:
+            yield tx.amount
     yield from msg.extra_amounts
 
 
@@ -1487,6 +1700,157 @@ def _check_cbpr_uetr_format(msg, now, profile):
 
 
 
+
+# --- pacs.004 / pain.008 / pacs.028 / camt.052 ---------------------------
+
+def _check_original_group(rule_id):
+    def check(msg, now, profile):
+        for tx in msg.transactions:
+            for label, fld in (("OrgnlMsgId", tx.original_msg_id),
+                               ("OrgnlMsgNmId", tx.original_msg_name)):
+                if fld is None or fld.value is None:
+                    location = fld.location if fld else "/Document"
+                    yield _finding(
+                        rule_id, location,
+                        f"OrgnlGrpInf/{label} is missing.")
+    return check
+
+
+def _check_return_reason(msg, now, profile):
+    for tx in msg.transactions:
+        if tx.return_reason is None or tx.return_reason.value is None:
+            location = (tx.return_reason.location if tx.return_reason
+                        else "/Document/PmtRtr/TxInf/RtrRsnInf/Rsn/Cd")
+            yield _finding(
+                "MXV055", location,
+                "Return reason code RtrRsnInf/Rsn/Cd is missing.")
+
+
+def _check_return_amount(msg, now, profile):
+    for tx in msg.transactions:
+        original = tx.original_amount
+        if original is None or original.value is None:
+            continue
+        returned = parse_amount(tx.amount.value)
+        original_amt = parse_amount(original.value)
+        if returned is None or original_amt is None:
+            continue  # MXV009 covers a broken returned amount
+        if tx.amount.currency != original.currency:
+            continue  # FX return: not comparable without a rate
+        if returned > original_amt:
+            yield _finding(
+                "MXV056", tx.amount.location,
+                f"Returned amount {returned} {tx.amount.currency} exceeds "
+                f"the original {original_amt} {original.currency}.")
+
+
+def _check_return_original_tx(msg, now, profile):
+    for tx in msg.transactions:
+        refs = (tx.original_end_to_end_id, tx.original_tx_id)
+        if all(f is None or f.value is None for f in refs):
+            location = (tx.original_end_to_end_id.location
+                        if tx.original_end_to_end_id else "/Document/PmtRtr")
+            yield _finding(
+                "MXV057", location,
+                "Neither OrgnlEndToEndId nor OrgnlTxId identifies the "
+                "original transaction.")
+
+
+def _check_dd_method_sequence(msg, now, profile):
+    for fld in msg.payment_methods:
+        if fld.value != "DD":
+            yield _finding(
+                "MXV058", fld.location,
+                f"PmtMtd {fld.value!r} in a pain.008; direct debit "
+                "initiation requires DD.")
+    for fld in msg.sequence_types:
+        if fld.value is None:
+            yield _finding("MXV058", fld.location, "SeqTp is missing.")
+        elif fld.value not in SEQUENCE_TYPES:
+            yield _finding(
+                "MXV058", fld.location,
+                f"SeqTp {fld.value!r} is not one of "
+                "FRST, RCUR, FNAL, OOFF.")
+
+
+def _check_mandate(msg, now, profile):
+    for tx in msg.transactions:
+        if tx.mandate_id is None or tx.mandate_id.value is None:
+            location = (tx.mandate_id.location if tx.mandate_id
+                        else "/Document/CstmrDrctDbtInitn")
+            yield _finding("MXV059", location, "Mandate reference MndtId is missing.")
+        fld = tx.mandate_date
+        if fld is None or fld.value is None:
+            location = fld.location if fld else "/Document/CstmrDrctDbtInitn"
+            yield _finding(
+                "MXV059", location, "Mandate signature date DtOfSgntr is missing.")
+        else:
+            parsed = parse_date(fld.value)
+            if parsed is None:
+                yield _finding(
+                    "MXV059", fld.location,
+                    f"DtOfSgntr {fld.value!r} is not a valid date.")
+            elif parsed > now.date():
+                yield _finding(
+                    "MXV059", fld.location,
+                    f"DtOfSgntr {parsed.isoformat()} is in the future; a "
+                    "mandate cannot be signed tomorrow.")
+
+
+def _check_creditor_scheme_id(msg, now, profile):
+    for fld in msg.creditor_scheme_ids:
+        if fld.value is None:
+            yield _finding(
+                "MXV060", fld.location,
+                "Creditor scheme identification CdtrSchmeId is missing.")
+
+
+def _check_collection_date_present(msg, now, profile):
+    for fld in msg.collection_dates:
+        if fld.value is None:
+            yield _finding("MXV061", fld.location, "ReqdColltnDt is missing.")
+        elif parse_date(fld.value) is None:
+            yield _finding(
+                "MXV061", fld.location,
+                f"ReqdColltnDt {fld.value!r} is not a valid date.")
+
+
+def _check_collection_date_not_past(msg, now, profile):
+    for fld in msg.collection_dates:
+        if fld.value is None:
+            continue
+        parsed = parse_date(fld.value)
+        if parsed is not None and parsed < now.date():
+            yield _finding(
+                "MXV062", fld.location,
+                f"Requested collection date {parsed.isoformat()} is in "
+                f"the past (today: {now.date().isoformat()}).")
+
+
+def _check_status_request_tx_ref(msg, now, profile):
+    for tx in msg.transactions:
+        refs = (tx.original_end_to_end_id, tx.original_tx_id, tx.uetr)
+        if all(f is None or f.value is None for f in refs):
+            location = (tx.original_end_to_end_id.location
+                        if tx.original_end_to_end_id
+                        else "/Document/FIToFIPmtStsReq")
+            yield _finding(
+                "MXV064", location,
+                "No OrgnlEndToEndId, OrgnlTxId or OrgnlUETR identifies "
+                "the transaction whose status is requested.")
+
+
+def _check_interim_balances(msg, now, profile):
+    for stmt in msg.statements:
+        for bal in stmt.balances:
+            if bal.type_code.value in ("OPBD", "CLBD"):
+                yield _finding(
+                    "MXV065", bal.type_code.location,
+                    f"Balance type {bal.type_code.value} in a camt.052 "
+                    "interim report; interim balances are ITBD/ITAV "
+                    "(OPBD/CLBD belong to the camt.053 statement).")
+
+
 RULE_CHECKS: dict[str, Check] = {
     "MXV004": _check_msg_id,
     "MXV005": _check_creation_parseable,
@@ -1538,6 +1902,18 @@ RULE_CHECKS: dict[str, Check] = {
     "MXV051": _check_town_duplication,
     "MXV052": _check_cbpr_one_transaction,
     "MXV053": _check_cbpr_uetr_format,
+    "MXV054": _check_original_group("MXV054"),
+    "MXV055": _check_return_reason,
+    "MXV056": _check_return_amount,
+    "MXV057": _check_return_original_tx,
+    "MXV058": _check_dd_method_sequence,
+    "MXV059": _check_mandate,
+    "MXV060": _check_creditor_scheme_id,
+    "MXV061": _check_collection_date_present,
+    "MXV062": _check_collection_date_not_past,
+    "MXV063": _check_original_group("MXV063"),
+    "MXV064": _check_status_request_tx_ref,
+    "MXV065": _check_interim_balances,
 }
 
 
@@ -1563,7 +1939,7 @@ def detect_profile(msg: Message) -> str:
         return "sepa-instant"
     if "SEPA" in [f.value for f in msg.service_levels]:
         return "sepa"
-    if msg.family == "pacs.008" and any(
+    if msg.family in ("pacs.008", "pacs.004") and any(
         tx.uetr is not None and tx.uetr.value for tx in msg.transactions
     ):
         non_eur = any(
@@ -1613,6 +1989,12 @@ _EXTRACTORS = {
     "camt.054.001.08": lambda ex, body: _extract_camt(
         ex, body, "camt.054.001.08", "camt.054", "BkToCstmrDbtCdtNtfctn",
         "Ntfctn"),
+    "pacs.004.001.10": lambda ex, body: _extract_pacs004(ex, body),
+    "pain.008.001.08": lambda ex, body: _extract_pain008(ex, body),
+    "pacs.028.001.03": lambda ex, body: _extract_pacs028(ex, body),
+    "camt.052.001.08": lambda ex, body: _extract_camt(
+        ex, body, "camt.052.001.08", "camt.052", "BkToCstmrAcctRpt",
+        "Rpt"),
 }
 
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-MXSCOPE_VERSION = "0.3.0"
+MXSCOPE_VERSION = "0.4.0"
 RULEBOOKS_LAST_CHECKED = "2026-12-21"
 
 
@@ -40,9 +40,10 @@ RULEBOOKS: dict[str, Rulebook] = {
             "iso20022-base",
             "ISO 20022 message definitions",
             "ISO 20022 Registration Authority",
-            "pain.001.001.09, pain.002.001.10, pacs.002.001.10, "
-            "pacs.008.001.08, pacs.009.001.08, camt.053.001.08, "
-            "camt.054.001.08",
+            "pain.001.001.09, pain.002.001.10, pain.008.001.08, "
+            "pacs.002.001.10, pacs.004.001.10, pacs.008.001.08, "
+            "pacs.009.001.08, pacs.028.001.03, camt.052.001.08, "
+            "camt.053.001.08, camt.054.001.08",
             "per message definition",
             "in force",
             "Base layer: element structure, datatypes, code lists and "
@@ -57,7 +58,8 @@ RULEBOOKS: dict[str, Rulebook] = {
             "2025-11-22 (MT/MX coexistence ended)",
             "in force; annual November standards-release cycle",
             "Cross-border payments and reporting over the base "
-            "definitions (pacs.008.001.08 / pacs.009.001.08 in CBPR+), "
+            "definitions (pacs.008.001.08 / pacs.009.001.08 / "
+            "pacs.004.001.10 / pacs.028.001.03 in CBPR+), "
             "published in SWIFT MyStandards. One transaction per "
             "message; UETR mandatory, lower-case UUIDv4, unchanged "
             "across hops.",
@@ -82,6 +84,17 @@ RULEBOOKS: dict[str, Rulebook] = {
             "in force",
             "SEPA Instant (SCT Inst) scheme rules: EUR, SLEV, IBAN, "
             "INST instrument declaration, structured/hybrid addresses.",
+        ),
+        Rulebook(
+            "epc-sdd-2025-v1.2",
+            "EPC SEPA Direct Debit Core Rulebook",
+            "European Payments Council",
+            "2025 SDD Core v1.2 (EPC016-06)",
+            "2026-09-30 (v1.0 effective 2025-10-05)",
+            "in force",
+            "SEPA direct-debit scheme rules: EUR, SLEV charging, IBAN "
+            "account identification, mandate reference and creditor "
+            "identifier on pain.008 collections.",
         ),
         Rulebook(
             "epc-address-guidance",
@@ -122,6 +135,7 @@ _PROFILE_RULEBOOK_IDS: dict[str, tuple[str, ...]] = {
     "sepa": (
         "iso20022-base",
         "epc-sct-2025-v1.2",
+        "epc-sdd-2025-v1.2",
         "epc-address-guidance",
         "mxscope-business-rules",
     ),
@@ -142,7 +156,7 @@ _PROFILE_RULEBOOK_IDS: dict[str, tuple[str, ...]] = {
 _PROFILE_LABELS: dict[str, tuple[str, ...]] = {
     "generic": (),
     "sepa": (
-        "EPC 2025 SCT Rulebook v1.2",
+        "EPC 2025 SCT / SDD Core Rulebooks v1.2",
         "EPC address guidance EPC153-22 v2.2",
     ),
     "sepa-instant": (

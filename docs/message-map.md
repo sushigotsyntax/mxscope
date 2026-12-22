@@ -1,6 +1,6 @@
 # The message map: families, lifecycle, schemes
 
-MXscope validates seven message definitions, but the definitions are
+MXscope validates eleven message definitions, but the definitions are
 not the point on their own. A payment is a *conversation* between
 parties who never share a system: a customer instructs a bank, banks
 settle with each other, correspondents fund the leg they cannot settle
@@ -12,9 +12,9 @@ conversation.
 
 | Family | Stands for | Conversation | MXscope supports |
 |---|---|---|---|
-| **pain** | **Pa**yments **In**itiation | Customer ↔ their bank: "make this payment", "here is what happened to it" | `pain.001` initiation, `pain.002` status report |
-| **pacs** | **Pa**yments **C**learing & **S**ettlement | Bank ↔ bank (directly, via a CSM, or via correspondents): the interbank leg and its status | `pacs.008` customer credit transfer, `pacs.009` FI credit transfer / cover, `pacs.002` status report |
-| **camt** | **Ca**sh **M**anagemen**t** | Bank → account holder: "here is your account" | `camt.053` statement, `camt.054` debit/credit notification |
+| **pain** | **Pa**yments **In**itiation | Customer ↔ their bank: "make this payment", "collect this under my mandate", "here is what happened to it" | `pain.001` credit-transfer initiation, `pain.008` direct-debit initiation, `pain.002` status report |
+| **pacs** | **Pa**yments **C**learing & **S**ettlement | Bank ↔ bank (directly, via a CSM, or via correspondents): the interbank leg, its status, its return | `pacs.008` customer credit transfer, `pacs.009` FI credit transfer / cover, `pacs.002` status report, `pacs.004` payment return, `pacs.028` status request |
+| **camt** | **Ca**sh **M**anagemen**t** | Bank → account holder: "here is your account" | `camt.052` interim report, `camt.053` statement, `camt.054` debit/credit notification |
 
 The same business event therefore appears in several messages wearing
 different clothes. The customer's instruction (`pain.001`) becomes the
@@ -46,7 +46,13 @@ sequenceDiagram
     DB-->>C: pain.002 final status
     CB-->>B: camt.054 debit/credit notification
     CB-->>B: camt.053 account statement (OPBD + entries = CLBD)
-    Note over DB,CB: pacs.004 payment return — roadmap, not yet supported
+    opt creditor account closed / cannot credit
+        CB->>DB: pacs.004 payment return (reason AC04, amount minus charges)
+    end
+    opt status unknown
+        DB->>CB: pacs.028 payment status request
+        CB-->>DB: pacs.002 status report (the answer)
+    end
 ```
 
 References are what stitch the conversation together, which is why so
@@ -65,6 +71,10 @@ to statement, and the `UETR` tracks the cross-border leg end to end
 | FIToFIPaymentStatusReport | `pacs.002.001.10` | Interbank status of a pacs.008/pacs.009 | Creditor/CSM bank → debtor bank |
 | FIToFICustomerCreditTransfer | `pacs.008.001.08` | Interbank leg of a customer payment | Debtor bank → creditor bank / CSM |
 | FIToFIFinInstnCdtTrf | `pacs.009.001.08` | Bank-to-bank transfer; **COV** variant covers an underlying customer payment | Debtor bank → correspondent / creditor bank |
+| CustomerDirectDebitInitiation | `pain.008.001.08` | Creditor collects under a signed mandate | Creditor → creditor bank |
+| PaymentReturn | `pacs.004.001.10` | Settled payment sent back, with return reason | Creditor/CSM bank → debtor bank |
+| FIToFIPaymentStatusRequest | `pacs.028.001.03` | Asking after a payment; answer is a pacs.002 | Debtor bank → creditor/CSM bank |
+| BankToCustomerAccountReport | `camt.052.001.08` | Intraday interim report (ITBD/ITAV balances) | Account-servicing bank → account holder |
 | BankToCustomerStatement | `camt.053.001.08` | Periodic account statement with balances and entries | Account-servicing bank → account holder |
 | BankToCustomerDebitCreditNotification | `camt.054.001.08` | Intraday advice that money moved | Account-servicing bank → account holder |
 
@@ -165,9 +175,19 @@ instead:
   rulebook, when one is documented, becomes another overlay, not a
   fork of the catalogue.
 
+Direct debits run the conversation in reverse: the creditor initiates
+(`pain.008`) under a mandate the debtor signed, which is why mandate
+reference, signature date, creditor identifier and sequence type
+(FRST/RCUR/FNAL/OOFF) are first-class rules (MXV058–MXV062) rather
+than decoration. A `pacs.004` return is not a rejection: the payment
+settled, then came back — reason code and returned-vs-original amount
+are the checks that matter (MXV054–MXV057). Note the EPC interbank
+return version is `pacs.004.001.09`; MXscope supports the CBPR+
+`pacs.004.001.10`, so SEPA-profile verdicts on returns are indicative.
+
 ## Roadmap
 
-`pacs.004` payment returns and `pacs.028` status requests complete the
-interbank conversation; `camt.052` intraday reports sit between
-`camt.054` and `camt.053`. Additional versions per type and official
-XSD validation remain future work (see README roadmap).
+`camt.056` cancellation requests / `camt.029` resolution and
+`head.001` business application header are the remaining guide
+messages. Additional versions per type and official XSD validation
+remain future work (see README roadmap).

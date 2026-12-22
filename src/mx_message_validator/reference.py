@@ -60,6 +60,10 @@ BALANCE_TYPES: frozenset[str] = frozenset({
     "XPCD",  # expected
 })
 
+# Direct-debit sequence types (pain.008 SeqTp): first/recurring/final/
+# one-off collection under a mandate.
+SEQUENCE_TYPES: frozenset[str] = frozenset({"FRST", "RCUR", "FNAL", "OOFF"})
+
 # Credit/debit indicator enumeration (camt entries and balances).
 CREDIT_DEBIT_INDICATORS: frozenset[str] = frozenset({"CRDT", "DBIT"})
 
@@ -101,5 +105,21 @@ SUPPORTED_MESSAGES: dict[str, tuple[str, str]] = {
     "urn:iso:std:iso:20022:tech:xsd:camt.054.001.08": (
         "camt.054.001.08",
         "BkToCstmrDbtCdtNtfctn",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:pacs.004.001.10": (
+        "pacs.004.001.10",
+        "PmtRtr",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:pain.008.001.08": (
+        "pain.008.001.08",
+        "CstmrDrctDbtInitn",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:pacs.028.001.03": (
+        "pacs.028.001.03",
+        "FIToFIPmtStsReq",
+    ),
+    "urn:iso:std:iso:20022:tech:xsd:camt.052.001.08": (
+        "camt.052.001.08",
+        "BkToCstmrAcctRpt",
     ),
 }

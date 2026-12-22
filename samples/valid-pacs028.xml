@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample data. Asking after the valid-pacs008.xml payment;
+     the answer would come back as a pacs.002. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.028.001.03">
+  <FIToFIPmtStsReq>
+    <GrpHdr>
+      <MsgId>PACS-2026-0028</MsgId>
+      <CreDtTm>2026-12-21T11:00:00+01:00</CreDtTm>
+    </GrpHdr>
+    <TxInf>
+      <OrgnlGrpInf>
+        <OrgnlMsgId>PACS-2026-0001</OrgnlMsgId>
+        <OrgnlMsgNmId>pacs.008.001.08</OrgnlMsgNmId>
+      </OrgnlGrpInf>
+      <OrgnlEndToEndId>ORDER-7001</OrgnlEndToEndId>
+      <OrgnlUETR>3f6b2c8e-1a4d-4e5f-9b0c-1234567890ab</OrgnlUETR>
+      <OrgnlIntrBkSttlmAmt Ccy="EUR">5000.00</OrgnlIntrBkSttlmAmt>
+    </TxInf>
+  </FIToFIPmtStsReq>
+</Document>

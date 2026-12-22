@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mx-message-validator"
-version = "0.3.0"
+version = "0.4.0"
 license = { text = "MIT" }
 description = "MXscope: business-rule validator for ISO 20022 (MX) messages (pain/pacs/camt) with scheme profiles"
 readme = "README.md"

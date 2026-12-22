@@ -37,16 +37,17 @@ flowchart TD
    labelled `mxscope-business-rules` in the catalogue instead of
    borrowing a publisher's authority.
 
-## Versions in force (as pinned by MXscope v0.3.0)
+## Versions in force (as pinned by MXscope v0.4.0)
 
 | Rulebook (registry ID) | Publisher | Version | Effective | Status / scope |
 |---|---|---|---|---|
-| `iso20022-base` | ISO 20022 Registration Authority | pain.001.001.09, pain.002.001.10, pacs.002.001.10, pacs.008.001.08, pacs.009.001.08, camt.053.001.08, camt.054.001.08 | per definition | In force. Base layer only; MXscope is not XSD validation. |
-| `swift-cbpr-plus` | SWIFT | swift.cbprplus.03 (SR2025) | 22 Nov 2025 — MT/MX coexistence ended | In force; **annual November standards-release cycle**, usage guidelines published in SWIFT MyStandards. Cross-border pacs.008.001.08 / pacs.009.001.08: one transaction per message (MXV052), UETR mandatory lower-case UUIDv4 unchanged across hops (MXV044/MXV053). |
+| `iso20022-base` | ISO 20022 Registration Authority | pain.001.001.09, pain.002.001.10, pain.008.001.08, pacs.002.001.10, pacs.004.001.10, pacs.008.001.08, pacs.009.001.08, pacs.028.001.03, camt.052.001.08, camt.053.001.08, camt.054.001.08 | per definition | In force. Base layer only; MXscope is not XSD validation. |
+| `swift-cbpr-plus` | SWIFT | swift.cbprplus.03 (SR2025) | 22 Nov 2025 — MT/MX coexistence ended | In force; **annual November standards-release cycle**, usage guidelines published in SWIFT MyStandards. Cross-border pacs.008.001.08 / pacs.009.001.08 / pacs.004.001.10 / pacs.028.001.03: one transaction per message (MXV052), UETR mandatory lower-case UUIDv4 unchanged across hops (MXV044/MXV053). |
 | `epc-sct-2025-v1.2` | European Payments Council | 2025 SCT v1.2 (EPC125-05) | 30 Sep 2026 (v1.0 effective 5 Oct 2025) | In force. SEPA credit transfer: EUR, SLEV, IBAN (MXV039–MXV042). |
 | `epc-sct-inst-2025-v1.2` | European Payments Council | 2025 SCT Inst v1.2 (EPC004-16) | 30 Sep 2026 (v1.0 effective 5 Oct 2025 under the Instant Payments Regulation) | In force. SEPA Instant: EUR, SLEV, IBAN, INST declaration (MXV043). |
+| `epc-sdd-2025-v1.2` | European Payments Council | 2025 SDD Core v1.2 (EPC016-06) | 30 Sep 2026 (v1.0 effective 5 Oct 2025) | In force. SEPA direct debit: EUR, SLEV, IBAN, mandate reference + creditor identifier (MXV059–MXV060). Note the EPC interbank return is pacs.004.001.09; MXscope supports the CBPR+ pacs.004.001.10, so a SEPA-profile verdict on a return is indicative, not scheme certification. |
 | `epc-address-guidance` | European Payments Council | EPC153-22 v2.2 | Hybrid address available since Nov 2025 | In force; unstructured-address removal **deferred**, no new end date (see timeline below). Postal-address forms (MXV047–MXV051). |
-| `mxscope-business-rules` | MXscope | v0.3.0 | 21 Dec 2026 | Cross-field catalogue rules, labelled as our own. |
+| `mxscope-business-rules` | MXscope | v0.4.0 | 21 Dec 2026 | Cross-field catalogue rules, labelled as our own. |
 
 The registry lives in code (`src/mx_message_validator/rulebooks.py`);
 every rule in [rules.md](rules.md) carries its source registry ID, and
@@ -59,7 +60,7 @@ Every verdict states what it was validated against. Text:
 ```text
 samples/valid-pacs008.xml: VALID (pacs.008.001.08)
   Profile: cross-border (auto-detected)
-  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.3.0
+  Validated against: ISO 20022 pacs.008.001.08 · SWIFT CBPR+ (swift.cbprplus.03) · EPC/SWIFT postal-address guidance (hybrid since Nov 2025; unstructured removal deferred) · MXscope rules v0.4.0
   Summary: 0 error(s), 0 warning(s)
 ```
 

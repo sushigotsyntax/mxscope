@@ -170,7 +170,7 @@ class TestProvenance(unittest.TestCase):
                       " · ".join(generic.validated_against))
 
         sepa = validate_text(PAIN, now=NOW, profile="sepa")
-        self.assertIn("EPC 2025 SCT Rulebook v1.2",
+        self.assertIn("EPC 2025 SCT / SDD Core Rulebooks v1.2",
                       " · ".join(sepa.validated_against))
 
     def test_finding_carries_source(self):

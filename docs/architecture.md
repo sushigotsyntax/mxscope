@@ -23,7 +23,7 @@ flowchart TD
     C --> D{Namespace<br/>recognised?}
     D -- no --> F3[MXV003 finding]
     D -- yes --> E[Extract message model<br/>pain/pacs/camt families]
-    E --> G[Rule checks MXV004-MXV053<br/>filtered by family + scheme profile]
+    E --> G[Rule checks MXV004-MXV065<br/>filtered by family + scheme profile]
     G --> H[Findings sorted:<br/>errors first, then rule ID]
     H --> I[Text or JSON output<br/>+ exit code]
 ```
@@ -36,7 +36,7 @@ flowchart TD
   with original references; camt messages carry statements with
   balances and entries; pacs.009 carries a COV/core variant.
   Extraction absorbs those differences once, so each rule is written
-  against one model instead of seven XML shapes.
+  against one model instead of eleven XML shapes.
 - **Scheme profiles as overlays**
   ([ADR 0004](adr/0004-scheme-profiles-as-rulebook-overlays.md)).
   Base rules always run; profile overlays (MXV039–MXV046, MXV050,

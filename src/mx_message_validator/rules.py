@@ -92,6 +92,18 @@ _SOURCES: dict[str, str] = {
     "MXV051": "epc-address-guidance",
     "MXV052": "swift-cbpr-plus",
     "MXV053": "swift-cbpr-plus",
+    "MXV054": "mxscope-business-rules",
+    "MXV055": "mxscope-business-rules",
+    "MXV056": "mxscope-business-rules",
+    "MXV057": "mxscope-business-rules",
+    "MXV058": "iso20022-base",
+    "MXV059": "epc-sdd-2025-v1.2",
+    "MXV060": "epc-sdd-2025-v1.2",
+    "MXV061": "iso20022-base",
+    "MXV062": "mxscope-business-rules",
+    "MXV063": "mxscope-business-rules",
+    "MXV064": "mxscope-business-rules",
+    "MXV065": "mxscope-business-rules",
 }
 
 
@@ -115,9 +127,10 @@ RULES: tuple[Rule, ...] = (
        "Remove the DOCTYPE declaration; send plain XML without entities."),
     _r("MXV003", E, "Supported message type and version",
        "The root namespace identifies a supported message definition "
-       "(pain.001.001.09, pain.002.001.10, pacs.002.001.10, "
-       "pacs.008.001.08, pacs.009.001.08, camt.053.001.08 or "
-       "camt.054.001.08).",
+       "(pain.001.001.09, pain.002.001.10, pain.008.001.08, "
+       "pacs.002.001.10, pacs.004.001.10, pacs.008.001.08, "
+       "pacs.009.001.08, pacs.028.001.03, camt.052.001.08, "
+       "camt.053.001.08 or camt.054.001.08).",
        "Send a supported message version, or extend SUPPORTED_MESSAGES "
        "with tests before accepting a new one."),
     _r("MXV004", E, "Group header MsgId present, max 35 characters",
@@ -136,7 +149,7 @@ RULES: tuple[Rule, ...] = (
        "GrpHdr/NbOfTxs is a positive integer equal to the number of "
        "CdtTrfTxInf elements in the message.",
        "Set NbOfTxs to the actual number of transactions.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.004,pacs.008,pacs.009"),
     _r("MXV008", E, "CtrlSum equals the sum of amounts",
        "When GrpHdr/CtrlSum is present it equals the sum of instructed "
        "(pain.001) / interbank settlement (pacs.008) amounts, compared "
@@ -161,11 +174,11 @@ RULES: tuple[Rule, ...] = (
     _r("MXV013", E, "Debtor name present, max 140 characters",
        "Dbtr/Nm is present, non-empty and at most 140 characters.",
        "Provide the debtor's name (max 140 characters).",
-       applies_to="pain.001,pacs.008"),
+       applies_to="pain.001,pain.008,pacs.008"),
     _r("MXV014", E, "Creditor name present, max 140 characters",
        "Cdtr/Nm is present, non-empty and at most 140 characters.",
        "Provide the creditor's name (max 140 characters).",
-       applies_to="pain.001,pacs.008"),
+       applies_to="pain.001,pain.008,pacs.008"),
     _r("MXV015", E, "IBAN format and country length",
        "Each IBAN matches the ISO 13616 format and, for countries in "
        "the documented subset, the registry length for that country.",
@@ -197,14 +210,14 @@ RULES: tuple[Rule, ...] = (
     _r("MXV022", E, "UETR is a valid UUID",
        "PmtId/UETR, when present, is a hyphenated UUID (gpi tracking).",
        "Generate a fresh UUID for the UETR.",
-       applies_to="pacs.008,pacs.009"),
+       applies_to="pacs.004,pacs.008,pacs.009,pacs.028"),
     _r("MXV023", E, "Remittance information length",
        "Each RmtInf/Ustrd entry is at most 140 characters.",
        "Shorten the unstructured remittance text to 140 characters."),
     _r("MXV024", E, "EndToEndId present, max 35 characters",
        "PmtId/EndToEndId is present, non-empty and at most 35 characters.",
        "Set EndToEndId (or NOTPROVIDED) for every transaction.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.008,pacs.009"),
     # -- Status reports (pacs.002 / pain.002) ---------------------------
     _r("MXV025", E, "Status code is a known code",
        "GrpSts / PmtInfSts / TxSts, when present, is in the documented "
@@ -250,33 +263,33 @@ RULES: tuple[Rule, ...] = (
        "IBAN or other identification). An IBAN, when used, is validated "
        "by MXV015/MXV016.",
        "Provide Acct/Id/IBAN (preferred) or Acct/Id/Othr/Id.",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV032", E, "Statement/notification ID present",
        "Each Stmt (camt.053) / Ntfctn (camt.054) carries an Id so it "
        "can be referenced, sequenced and de-duplicated.",
        "Set the statement/notification Id.",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV033", E, "Balance type code is a known code",
        "Bal/Tp/CdOrPrtry/Cd is in the documented balance-type subset "
        "(OPBD, CLBD, ITBD, ITAV, CLAV, FWAV, PRCD, XPCD).",
        "Use a recognised balance type code, e.g. OPBD or CLBD.",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV034", E, "Credit/debit indicator is CRDT or DBIT",
        "Every CdtDbtInd on entries and balances is CRDT or DBIT; the "
        "sign of every amount in a statement hangs off this code.",
        "Set CdtDbtInd to CRDT (credit) or DBIT (debit).",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV035", E, "Entry amount present and greater than zero",
        "Each Ntry/Amt is present, numeric and > 0; direction comes "
        "from CdtDbtInd, never from a negative amount.",
        "Set a positive entry amount and the correct CdtDbtInd.",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV036", E, "Booking date is parseable",
        "Ntry/BookgDt (Dt or DtTm), when present, is a valid ISO date. "
        "Absence is not judged: booking date is optional in the "
        "definitions, an unparseable one is never legitimate.",
        "Set BookgDt/Dt to e.g. 2026-12-20.",
-       applies_to="camt.053,camt.054"),
+       applies_to="camt.052,camt.053,camt.054"),
     _r("MXV037", E, "Statement balances reconcile (accounting equation)",
        "When a camt.053 statement carries OPBD and CLBD balances and "
        "entries in one currency: signed CLBD = signed OPBD + credits "
@@ -290,25 +303,25 @@ RULES: tuple[Rule, ...] = (
        "TxsSummry/TtlNtries/NbOfNtries, when present, equals the "
        "number of Ntry elements in the statement.",
        "Set NbOfNtries to the actual entry count, or omit the summary.",
-       applies_to="camt.053"),
+       applies_to="camt.052,camt.053"),
     # -- Scheme profile overlays (see ADR 0004) -------------------------
     _r("MXV039", E, "SEPA profile: currency is EUR",
        "Under the sepa / sepa-instant profiles every transaction amount "
        "is in EUR; SEPA schemes settle in euro only.",
        "Convert the payment to EUR or validate under the correct profile.",
-       applies_to="profile:sepa,sepa-instant (pain.001,pacs.008,pacs.009)"),
+       applies_to="profile:sepa,sepa-instant (pain.001,pain.008,pacs.004,pacs.008,pacs.009)"),
     _r("MXV040", E, "SEPA profile: charges are SLEV",
        "Under the sepa / sepa-instant profiles ChrgBr, when present, is "
        "SLEV (charges follow service level; the SEPA rulebooks mandate "
        "shared/SLEV charging, never DEBT/CRED/SHAR).",
        "Set ChrgBr to SLEV.",
-       applies_to="profile:sepa,sepa-instant (pain.001,pacs.008,pacs.009)"),
+       applies_to="profile:sepa,sepa-instant (pain.001,pain.008,pacs.004,pacs.008,pacs.009)"),
     _r("MXV041", E, "SEPA profile: accounts are IBAN-identified",
        "Under the sepa / sepa-instant profiles debtor and creditor "
        "accounts are identified by IBAN; other identification (Othr) "
        "is not routable in SEPA.",
        "Replace Othr account identification with the account IBAN.",
-       applies_to="profile:sepa,sepa-instant (pain.001,pacs.008)"),
+       applies_to="profile:sepa,sepa-instant (pain.001,pain.008,pacs.008)"),
     _r("MXV042", W, "SEPA profile: service level SEPA present",
        "Under the sepa profile, PmtTpInf/SvcLvl/Cd = SEPA is expected; "
        "its absence is a warning because some channels imply SEPA by "
@@ -339,7 +352,7 @@ RULES: tuple[Rule, ...] = (
        "SEPA service-level convention and is meaningless (and rejected) "
        "in correspondent banking, where DEBT/CRED/SHAR apply.",
        "Use DEBT, CRED or SHAR for cross-border charges.",
-       applies_to="profile:cross-border (pain.001,pacs.008,pacs.009)"),
+       applies_to="profile:cross-border (pain.001,pacs.004,pacs.008,pacs.009)"),
     # -- Postal addresses (EPC153-22 / CBPR+ address guidance) ----------
     _r("MXV047", E, "Structured/hybrid address carries town and country",
        "A postal address that uses structured elements (fully structured: "
@@ -349,12 +362,12 @@ RULES: tuple[Rule, ...] = (
        "unstructured free text.",
        "Add PstlAdr/TwnNm and PstlAdr/Ctry, or send a fully unstructured "
        "address (AdrLine only) where the scheme still accepts it.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.004,pacs.008,pacs.009"),
     _r("MXV048", E, "Address country is an ISO 3166-1 alpha-2 code",
        "PstlAdr/Ctry, when present, is a two-letter upper-case ISO "
        "3166-1 alpha-2 country code (e.g. DE, NL, FR).",
        "Use the alpha-2 country code, e.g. DE not DEU or Germany.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.004,pacs.008,pacs.009"),
     _r("MXV049", E, "Hybrid address line limits",
        "A hybrid address (TwnNm + Ctry + AdrLine, available since "
        "Nov 2025) carries at most 2 AdrLine elements of at most 70 "
@@ -362,7 +375,7 @@ RULES: tuple[Rule, ...] = (
        "nor structured and will be rejected or truncated downstream.",
        "Keep at most 2 AdrLine entries of 70 characters; move town and "
        "country into TwnNm/Ctry.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.004,pacs.008,pacs.009"),
     _r("MXV050", W, "Fully unstructured address under a scheme profile",
        "Under the sepa / sepa-instant / cross-border profiles, a fully "
        "unstructured postal address (AdrLine only, no TwnNm/Ctry) earns "
@@ -373,7 +386,7 @@ RULES: tuple[Rule, ...] = (
        "Migrate to a hybrid address (TwnNm + Ctry + up to 2 AdrLine) "
        "or a fully structured address before a new removal date lands.",
        applies_to="profile:sepa,sepa-instant,cross-border "
-                  "(pain.001,pacs.008,pacs.009)"),
+                  "(pain.001,pain.008,pacs.004,pacs.008,pacs.009)"),
     _r("MXV051", W, "Town name duplicated in address lines",
        "The TwnNm value does not also appear verbatim inside an AdrLine "
        "of the same address. Duplication is the classic hybrid-migration "
@@ -381,16 +394,17 @@ RULES: tuple[Rule, ...] = (
        "never removed from the free text, and screening/address "
        "matching then sees it twice.",
        "Remove the town name from AdrLine; it belongs in TwnNm only.",
-       applies_to="pain.001,pacs.008,pacs.009"),
+       applies_to="pain.001,pain.008,pacs.004,pacs.008,pacs.009"),
     # -- CBPR+ tightening (cross-border profile) ------------------------
     _r("MXV052", E, "CBPR+ profile: one transaction per message",
        "Under the cross-border (SWIFT CBPR+) profile, pacs.008, "
-       "pacs.009 and pacs.002 carry exactly one transaction. CBPR+ is a "
+       "pacs.009, pacs.002, pacs.004 and pacs.028 carry exactly one "
+       "transaction. CBPR+ is a "
        "single-transaction usage guideline: batching belongs to "
        "domestic/SEPA clearing, not correspondent chains.",
-       "Split the message so each pacs.008/pacs.009/pacs.002 carries "
-       "one transaction.",
-       applies_to="profile:cross-border (pacs.008,pacs.009,pacs.002)"),
+       "Split the message so each message carries one transaction.",
+       applies_to="profile:cross-border "
+                  "(pacs.002,pacs.004,pacs.008,pacs.009,pacs.028)"),
     _r("MXV053", E, "CBPR+ profile: UETR is lower-case UUIDv4",
        "Under the cross-border (SWIFT CBPR+) profile, a UETR is a "
        "lower-case UUID version 4 (version nibble 4, variant 8/9/a/b), "
@@ -398,7 +412,94 @@ RULES: tuple[Rule, ...] = (
        "tracking matching even though they parse as UUIDs (MXV022).",
        "Regenerate the UETR as a lower-case UUIDv4 and keep it "
        "identical on every leg.",
-       applies_to="profile:cross-border (pacs.008,pacs.009)"),
+       applies_to="profile:cross-border (pacs.004,pacs.008,pacs.009)"),
+    # -- Payment return (pacs.004) --------------------------------------
+    _r("MXV054", E, "Return references the original message",
+       "Each pacs.004 TxInf carries OrgnlGrpInf with OrgnlMsgId and "
+       "OrgnlMsgNmId, so the return can be matched to the payment it "
+       "undoes. A return that cannot be matched cannot be applied.",
+       "Copy OrgnlMsgId and OrgnlMsgNmId (e.g. pacs.008.001.08) from "
+       "the original payment message.",
+       applies_to="pacs.004"),
+    _r("MXV055", E, "Return carries a reason code",
+       "Each pacs.004 TxInf carries RtrRsnInf/Rsn/Cd (e.g. AC04 closed "
+       "account, AC01 incorrect account number, MD07 deceased). The "
+       "reason drives what the debtor bank tells its customer and "
+       "whether repair is possible.",
+       "Add RtrRsnInf with the return reason code.",
+       applies_to="pacs.004"),
+    _r("MXV056", E, "Returned amount does not exceed the original",
+       "RtrdIntrBkSttlmAmt is no greater than OrgnlIntrBkSttlmAmt when "
+       "both are present and in the same currency (charges may make a "
+       "return smaller, never larger), compared exactly with Decimal.",
+       "Return at most the original interbank settlement amount; "
+       "deduct charges via ChrgsInf, do not inflate the return.",
+       applies_to="pacs.004"),
+    _r("MXV057", E, "Return references the original transaction",
+       "Each pacs.004 TxInf carries OrgnlEndToEndId or OrgnlTxId (or "
+       "both), identifying the original transaction being returned.",
+       "Copy OrgnlEndToEndId and/or OrgnlTxId from the original "
+       "transaction.",
+       applies_to="pacs.004"),
+    # -- Direct debit initiation (pain.008) -----------------------------
+    _r("MXV058", E, "Direct debit payment method and sequence type",
+       "Each pain.008 PmtInf declares PmtMtd = DD and a PmtTpInf/SeqTp "
+       "in the documented subset (FRST, RCUR, FNAL, OOFF). Sequence "
+       "type tells the debtor bank where this collection sits in the "
+       "mandate's life; a wrong FRST/RCUR is a classic reject reason.",
+       "Set PmtMtd to DD and SeqTp to FRST, RCUR, FNAL or OOFF.",
+       applies_to="pain.008"),
+    _r("MXV059", E, "Mandate reference and signature date present",
+       "Each pain.008 transaction carries DrctDbtTx/MndtRltdInf/MndtId "
+       "(the unique mandate reference) and DtOfSgntr, parseable and "
+       "not in the future. A collection without a mandate reference "
+       "cannot be checked against the mandate the debtor signed.",
+       "Provide MndtId and the mandate signature date.",
+       applies_to="pain.008"),
+    _r("MXV060", E, "Creditor scheme identification present",
+       "Each pain.008 PmtInf carries CdtrSchmeId with an identification "
+       "(the SEPA creditor identifier). Together with MndtId it is the "
+       "key the debtor bank uses to find and police the mandate.",
+       "Provide CdtrSchmeId/Id (SEPA creditor identifier).",
+       applies_to="pain.008"),
+    _r("MXV061", E, "Requested collection date present and parseable",
+       "Each pain.008 PmtInf has ReqdColltnDt with a valid date — the "
+       "due date the debtor was pre-notified of.",
+       "Set ReqdColltnDt to e.g. 2027-01-15.",
+       applies_to="pain.008"),
+    _r("MXV062", W, "Requested collection date is not in the past",
+       "ReqdColltnDt is today or later. Warning, not error: a past due "
+       "date is typically collected immediately or rejected depending "
+       "on the channel, but it usually signals a stale file.",
+       "Confirm the collection date, or move it to a future business "
+       "day (mind scheme presentation timelines).",
+       applies_to="pain.008"),
+    # -- Payment status request (pacs.028) ------------------------------
+    _r("MXV063", E, "Status request references the original message",
+       "Each pacs.028 TxInf carries OrgnlGrpInf with OrgnlMsgId and "
+       "OrgnlMsgNmId, so the bank being asked can find the payment "
+       "whose status is requested.",
+       "Copy OrgnlMsgId and OrgnlMsgNmId from the original payment "
+       "message.",
+       applies_to="pacs.028"),
+    _r("MXV064", E, "Status request references the original transaction",
+       "Each pacs.028 TxInf carries at least one transaction-level "
+       "reference: OrgnlEndToEndId, OrgnlTxId or OrgnlUETR. A request "
+       "naming only the original message asks about everything and "
+       "therefore nothing actionable.",
+       "Add OrgnlEndToEndId, OrgnlTxId or OrgnlUETR for the "
+       "transaction in question.",
+       applies_to="pacs.028"),
+    # -- Interim account report (camt.052) ------------------------------
+    _r("MXV065", W, "Interim report carries interim balances",
+       "A camt.052 intraday report is expected to carry interim "
+       "balances (ITBD/ITAV); OPBD/CLBD are end-of-day statement "
+       "(camt.053) balances. Warning, not error: some banks reuse "
+       "statement balance types intraday, but a consumer reconciling "
+       "on CLBD from an interim report will break.",
+       "Use ITBD/ITAV in camt.052, or send camt.053 for final "
+       "balances.",
+       applies_to="camt.052"),
 )
 
 RULES_BY_ID: dict[str, Rule] = {rule.rule_id: rule for rule in RULES}

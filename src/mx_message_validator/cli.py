@@ -98,8 +98,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mxscope",
         description=(
             "MXscope: validate ISO 20022 (MX) messages — pain.001, "
-            "pain.002, pacs.002, pacs.008, pacs.009 (incl. COV), "
-            "camt.053, camt.054 — against a documented business-rule "
+            "pain.002, pain.008, pacs.002, pacs.004, pacs.008, "
+            "pacs.009 (incl. COV), pacs.028, camt.052, camt.053, "
+            "camt.054 — against a documented business-rule "
             "catalogue with scheme profiles (generic / SEPA / SEPA "
             "Instant / cross-border)."
         ),
