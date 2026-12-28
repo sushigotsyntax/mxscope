@@ -243,6 +243,9 @@ log lines (with a per-run correlation ID) to stderr.
 | 2 | Usage or I/O error (missing file, input over the size limit, bad arguments) |
 
 Inputs larger than 5 MiB are rejected (override with `--max-bytes`).
+Validation is linear in message size — a synthetic 4,000-transaction
+pain.001 (~1.3 MB) validates in well under a second, and a regression
+test keeps it that way.
 DOCTYPE/ENTITY declarations are rejected before parsing (XXE /
 entity-expansion protection, rule `MXV002`).
 

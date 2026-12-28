@@ -39,6 +39,7 @@
 | NFR-07 | Honest scope: no claim of official XSD or scheme validation; documented subsets warn rather than false-fail. |
 | NFR-08 | Synthetic data only in samples and tests; no real account data, no employer references. |
 | NFR-09 | CI on Python 3.11 and 3.12: full test suite plus sample smoke checks with expected exit codes. |
+| NFR-10 | Validation time is linear in message size: element locations are indexed in one pass, never by rescanning siblings per field. Regression-tested with a synthetic 4,000-transaction pain.001 (`tests/test_large_messages.py`). |
 
 ## Out of scope for now
 

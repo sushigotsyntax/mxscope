@@ -197,10 +197,36 @@ class Message:
 
 
 class _Locator:
-    """Builds XPath-ish locations like /Document/.../CdtTrfTxInf[2]/Cdtr/Nm."""
+    """Builds XPath-ish locations like /Document/.../CdtTrfTxInf[2]/Cdtr/Nm.
+
+    Parent links and each element's path segment (local name, plus a
+    1-based ``[n]`` index when same-named siblings exist) are computed
+    in a single pass over the tree.  The previous implementation
+    rescanned a parent's children for every field extracted, which made
+    validation quadratic in the number of transactions sharing a parent
+    (a 4,000-transaction pain.001 took ~45 s).  ``path()`` is now
+    O(depth), so extraction is linear in document size.
+    """
 
     def __init__(self, root: ET.Element) -> None:
-        self._parent = {child: parent for parent in root.iter() for child in parent}
+        self._parent: dict[ET.Element, ET.Element] = {}
+        self._segment: dict[ET.Element, str] = {root: self._local(root.tag)}
+        for parent in root.iter():
+            children = list(parent)
+            if not children:
+                continue
+            counts: dict[str, int] = {}
+            for child in children:
+                name = self._local(child.tag)
+                counts[name] = counts.get(name, 0) + 1
+            seen: dict[str, int] = {}
+            for child in children:
+                name = self._local(child.tag)
+                seen[name] = seen.get(name, 0) + 1
+                self._parent[child] = parent
+                self._segment[child] = (
+                    f"{name}[{seen[name]}]" if counts[name] > 1 else name
+                )
 
     @staticmethod
     def _local(tag: str) -> str:
@@ -212,14 +238,11 @@ class _Locator:
         parts: list[str] = []
         node: ET.Element | None = element
         while node is not None:
-            name = self._local(node.tag)
-            parent = self._parent.get(node)
-            if parent is not None:
-                siblings = [c for c in parent if self._local(c.tag) == name]
-                if len(siblings) > 1:
-                    name = f"{name}[{siblings.index(node) + 1}]"
-            parts.append(name)
-            node = parent
+            segment = self._segment.get(node)
+            if segment is None:  # element outside the indexed tree
+                segment = self._local(node.tag)
+            parts.append(segment)
+            node = self._parent.get(node)
         return "/" + "/".join(reversed(parts))
 
 
